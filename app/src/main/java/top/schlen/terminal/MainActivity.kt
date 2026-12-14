@@ -2,6 +2,8 @@ package top.schlen.terminal
 
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -16,6 +18,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -43,13 +48,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.vtfx.compose.Terminal
 import com.google.vtfx.compose.TerminalColors
+import com.google.vtfx.compose.rememberTerminalState
 import com.google.vtfx.compose.TerminalFont
 import com.google.vtfx.compose.TerminalStyle
 import com.google.vtfx.core.CursorShape
 import top.schlen.terminal.ipc.RuntimeSnapshotMeta
 import top.schlen.terminal.terminal.TerminalSessionHost
 
-@OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
+@OptIn(ExperimentalMaterial3WindowSizeClassApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 class MainActivity : ComponentActivity() {
     private var leftSidebar by mutableStateOf(true)
     private var rightPanel by mutableStateOf(false)
@@ -115,6 +121,7 @@ private val pages = listOf(
 )
 
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun SchlenApp(
     widthSizeClass: WindowWidthSizeClass,
     connectionState: RuntimeConnectionState,
@@ -132,7 +139,7 @@ private fun SchlenApp(
 ) {
     var selected by remember { mutableStateOf(pages[1]) }
     Box(Modifier.fillMaxSize().background(SchlenColors.Night)) {
-        Row(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().imePadding()) {
             if (leftSidebar) {
                 Sidebar(
                     selected.title,
@@ -216,6 +223,7 @@ private fun RuntimeStatus(state: RuntimeConnectionState, snapshot: RuntimeSnapsh
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun PageBody(page: PageDef, connectionState: RuntimeConnectionState, snapshot: RuntimeSnapshotMeta?, terminalHost: TerminalSessionHost, theme: TerminalThemeSettings) {
     Column(Modifier.fillMaxSize().padding(top = 10.dp)) {
         Text(page.title, style = MaterialTheme.typography.headlineSmall, color = SchlenColors.Text)
@@ -243,8 +251,29 @@ private fun PageBody(page: PageDef, connectionState: RuntimeConnectionState, sna
                 cursorBlinking = theme.cursorBlinking,
                 padding = androidx.compose.foundation.layout.PaddingValues(theme.paddingDp.dp),
             )
-            Box(Modifier.fillMaxSize().padding(top = 8.dp).background(Color(theme.background)).border(1.dp, SchlenColors.Line)) {
-                Terminal(terminalHost.session, Modifier.fillMaxSize(), style = style)
+            val terminalState = rememberTerminalState()
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(top = 8.dp)
+                    .background(Color(theme.background))
+                    .border(1.dp, SchlenColors.Line),
+            ) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Terminal(
+                        session = terminalHost.session,
+                        modifier = Modifier.fillMaxSize(),
+                        state = terminalState,
+                        style = style,
+                    )
+                }
+                if (!WindowInsets.isImeVisible) {
+                    TerminalKeyboardBar(
+                        terminalState = terminalState,
+                        settings = theme,
+                        onInput = { text -> terminalHost.session.sendText(text) },
+                    )
+                }
             }
             return
         }
@@ -322,6 +351,15 @@ private fun QuickPanel(theme: TerminalThemeSettings, terminalHost: TerminalSessi
                 )
             }
         }
+        Text("粘滞键", color = SchlenColors.Text)
+        Switch(checked = theme.stickyModifiers, onCheckedChange = { v -> TerminalThemeStore.update { it.copy(stickyModifiers = v) } })
+        Text("F 键显示 ${theme.visibleFunctionKeys}", color = SchlenColors.Text)
+        Slider(
+            value = theme.visibleFunctionKeys.toFloat(),
+            onValueChange = { v -> TerminalThemeStore.update { it.copy(visibleFunctionKeys = v.toInt().coerceIn(0, 12)) } },
+            valueRange = 0f..12f,
+            steps = 11,
+        )
         Text("关闭（音量-）", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onClose).padding(8.dp))
     }
 }

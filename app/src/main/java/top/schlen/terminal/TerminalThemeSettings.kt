@@ -12,6 +12,8 @@ data class TerminalThemeSettings(
     val fontFamily: FontChoice = FontChoice.REGULAR,
     val cursorShape: CursorShape = CursorShape.Block,
     val cursorBlinking: Boolean = true,
+    val stickyModifiers: Boolean = false,
+    val visibleFunctionKeys: Int = 4,
     val paddingDp: Int = 2,
     val foreground: Int = Color.parseColor("#E5E5E5"),
     val background: Int = Color.parseColor("#000000"),
