@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -277,7 +278,7 @@ private fun CommandBar(text: String, onTextChange: (String) -> Unit, onSend: () 
 
 @Composable
 private fun QuickPanel(theme: TerminalThemeSettings, terminalHost: TerminalSessionHost, onClose: () -> Unit) {
-    Column(Modifier.fillMaxHeight().width(270.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxHeight().width(270.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line).padding(start = 12.dp, end = 12.dp, top = 48.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("快捷命令", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleMedium)
         listOf("pwd\n", "ls -la\n", "uname -a\n", "clear\n", "exit\n").forEach { cmd ->
             Text(cmd.trim(), color = SchlenColors.Text, modifier = Modifier.selectable(true, role = Role.Button, onClick = { terminalHost.session.sendText(cmd) }).background(SchlenColors.PanelSoft).padding(8.dp).fillMaxWidth())
@@ -300,6 +301,26 @@ private fun QuickPanel(theme: TerminalThemeSettings, terminalHost: TerminalSessi
         Text("光标：${theme.cursorShape.name}", color = SchlenColors.TextMuted)
         listOf(CursorShape.Block, CursorShape.Underline, CursorShape.Bar).forEach { shape ->
             Text(shape.name, color = if (theme.cursorShape == shape) SchlenColors.Secondary else SchlenColors.Text, modifier = Modifier.selectable(theme.cursorShape == shape, role = Role.RadioButton, onClick = { TerminalThemeStore.update { it.copy(cursorShape = shape) } }).padding(4.dp))
+        }
+        Text("ANSI 调色板", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(8),
+            modifier = Modifier.fillMaxWidth().height(80.dp),
+        ) {
+            items(theme.palette.size) { index ->
+                Box(
+                    Modifier
+                        .padding(2.dp)
+                        .background(Color(theme.palette[index]))
+                        .border(1.dp, SchlenColors.Line)
+                        .selectable(false, role = Role.Button, onClick = {
+                            TerminalThemeStore.update { current ->
+                                val next = TerminalThemeSettings.PALETTE_PRESETS[(index + 1) % TerminalThemeSettings.PALETTE_PRESETS.size]
+                                current.copy(palette = current.palette.toMutableList().also { it[index] = next })
+                            }
+                        }),
+                )
+            }
         }
         Text("关闭（音量-）", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onClose).padding(8.dp))
     }

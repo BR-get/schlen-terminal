@@ -27,6 +27,15 @@ data class TerminalThemeSettings(
             "#7F7F7F", "#FF0000", "#00FF00", "#FFFF00",
             "#5C5CFF", "#FF00FF", "#00FFFF", "#FFFFFF",
         ).map(Color::parseColor)
+
+        val PALETTE_PRESETS = listOf(
+            "#000000", "#7F7F7F", "#E5E5E5", "#FFFFFF",
+            "#CD0000", "#FF0000", "#00CD00", "#00FF00",
+            "#0000EE", "#5C5CFF", "#CD00CD", "#FF00FF",
+            "#00CDCD", "#00FFFF", "#CDCD00", "#FFFF00",
+            "#0B1220", "#121C2D", "#0088CC", "#38BDF8",
+            "#C792EA", "#7FDBCA", "#F78C6C", "#FFCB6B",
+        ).map(Color::parseColor)
     }
 }
 
