@@ -1,0 +1,25 @@
+plugins {
+    alias(libs.plugins.android.library)
+}
+
+android {
+    namespace = "top.schlen.terminal.runtime"
+    compileSdk = 37
+
+    defaultConfig {
+        minSdk = 29
+    }
+}
+
+dependencies {
+    implementation(project(":ipc"))
+    implementation(project(":core-model"))
+    implementation(project(":credential-store"))
+    implementation(project(":agent-core"))
+    implementation(project(":plugin-api"))
+    implementation(project(":plugin-host"))
+    implementation(project(":shizuku-bridge"))
+    implementation(libs.androidx.core.ktx)
+
+    testImplementation(libs.junit)
+}
