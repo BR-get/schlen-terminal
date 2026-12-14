@@ -1,0 +1,68 @@
+public abstract interface class com/google/vtfx/gate/ClipboardAccess {
+	public abstract fun read ()Ljava/lang/String;
+	public abstract fun write (Ljava/lang/String;)V
+}
+
+public final class com/google/vtfx/gate/GatePolicy {
+	public static final field Companion Lcom/google/vtfx/gate/GatePolicy$Companion;
+	public fun <init> ()V
+	public fun <init> (ZIZILjava/util/Set;)V
+	public synthetic fun <init> (ZIZILjava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAllowClipboardRead ()Z
+	public final fun getAllowClipboardWrite ()Z
+	public final fun getMaxClipboardReadLength ()I
+	public final fun getMaxClipboardWriteLength ()I
+	public final fun getUrlSchemes ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/google/vtfx/gate/GatePolicy$Companion {
+	public final fun getDEFAULT_MAX_CLIPBOARD_READ_LENGTH ()I
+	public final fun getDEFAULT_MAX_CLIPBOARD_WRITE_LENGTH ()I
+	public final fun getDEFAULT_URL_SCHEMES ()Ljava/util/Set;
+}
+
+public abstract interface class com/google/vtfx/gate/HostConnection {
+	public abstract fun write ([B)V
+}
+
+public abstract interface class com/google/vtfx/gate/OpenUrlResult {
+}
+
+public final class com/google/vtfx/gate/OpenUrlResult$NoApp : com/google/vtfx/gate/UrlOpenerResult {
+	public static final field INSTANCE Lcom/google/vtfx/gate/OpenUrlResult$NoApp;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/google/vtfx/gate/OpenUrlResult$NotAllowed : com/google/vtfx/gate/OpenUrlResult {
+	public static final field INSTANCE Lcom/google/vtfx/gate/OpenUrlResult$NotAllowed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/google/vtfx/gate/OpenUrlResult$Opened : com/google/vtfx/gate/UrlOpenerResult {
+	public static final field INSTANCE Lcom/google/vtfx/gate/OpenUrlResult$Opened;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/google/vtfx/gate/OpenUrlResult$Refused : com/google/vtfx/gate/UrlOpenerResult {
+	public static final field INSTANCE Lcom/google/vtfx/gate/OpenUrlResult$Refused;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/google/vtfx/gate/UrlOpener {
+	public abstract fun open (Ljava/lang/String;)Lcom/google/vtfx/gate/UrlOpenerResult;
+}
+
+public abstract interface class com/google/vtfx/gate/UrlOpenerResult : com/google/vtfx/gate/OpenUrlResult {
+}
+

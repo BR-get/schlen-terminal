@@ -8,6 +8,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
+        ndkVersion = "27.0.12077973"
         applicationId = "top.schlen.terminal"
         minSdk = 29
         targetSdk = 37
@@ -31,10 +32,14 @@ dependencies {
     implementation(project(":ipc"))
     implementation(project(":runtime"))
     implementation(project(":terminal"))
+    implementation(project(":third_party:vtfx:vtfx-compose"))
+    implementation(project(":third_party:vtfx:vtfx-session"))
+    implementation(project(":third_party:vtfx:vtfx-gate"))
     implementation(project(":agent-core"))
     implementation(project(":plugin-api"))
     implementation(project(":plugin-host"))
     implementation(project(":shizuku-bridge"))
+    implementation(project(":native-runtime"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -45,6 +50,7 @@ dependencies {
     implementation(libs.androidx.compose.material3.windowsizeclass)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
 }

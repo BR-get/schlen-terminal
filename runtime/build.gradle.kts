@@ -19,6 +19,7 @@ dependencies {
     implementation(project(":plugin-api"))
     implementation(project(":plugin-host"))
     implementation(project(":shizuku-bridge"))
+    implementation(project(":native-runtime"))
     implementation(libs.androidx.core.ktx)
 
     testImplementation(libs.junit)

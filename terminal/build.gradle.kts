@@ -12,5 +12,10 @@ android {
 }
 
 dependencies {
+    api(project(":third_party:vtfx:vtfx-compose"))
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.core.ktx)
     testImplementation(libs.junit)
 }
