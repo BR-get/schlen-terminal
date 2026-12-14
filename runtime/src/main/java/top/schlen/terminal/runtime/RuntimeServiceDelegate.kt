@@ -12,7 +12,7 @@ import androidx.core.app.NotificationCompat
 import top.schlen.terminal.ipc.IRuntimeService
 
 class RuntimeServiceDelegate(private val service: Service) {
-    private val binder = RuntimeServiceStub()
+    private val binder = RuntimeServiceStub(service.application)
 
     fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startAsForeground()

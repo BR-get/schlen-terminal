@@ -11,8 +11,8 @@ class TerminalSessionHost(context: Context, private val onRuntimeInput: ((ByteAr
 
     val session: TerminalSession = TerminalSession(
         connection = HostConnection { bytes -> onRuntimeInput?.invoke(bytes) ?: onHostInput?.invoke(bytes) },
-        columns = 80,
-        rows = 24,
+        columns = 132,
+        rows = 40,
         clipboard = AndroidClipboard(appContext),
         urlOpener = AndroidUrlOpener(appContext),
     )

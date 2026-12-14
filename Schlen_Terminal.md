@@ -407,6 +407,7 @@
 - `docs/agents.md`：Engine Registry、Grok Build、OpenCode、可迁移会话、Provider/Model 切换。
 - `docs/plugins.md`：Kotlin 动态插件、能力授权、签名、版本与生命周期；首个插件 `workbuddy2api-hub` 与实例网络。
 - `docs/workbuddy2api-plan.md`：WorkBuddy2API-Hub 专项改造、prompt hook、多实例路由和验收标准。
+- `docs/mirrors.md`：镜像源优先级、地区推荐和完整性规则。
 - `docs/storage-and-snapshot.md`：Room/DataStore、文件访问、Shizuku Bridge、整机快照。
 - `docs/testing.md`：设备兼容、真机验证、测试矩阵与验收标准。
 - `docs/directory-structure.md`：完整目录结构与模块边界。

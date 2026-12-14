@@ -28,6 +28,7 @@ junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
+commons-compress = { module = "org.apache.commons:commons-compress", version = "1.27.1" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

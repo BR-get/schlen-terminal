@@ -21,6 +21,7 @@ dependencies {
     implementation(project(":shizuku-bridge"))
     implementation(project(":native-runtime"))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.commons.compress)
 
     testImplementation(libs.junit)
 }

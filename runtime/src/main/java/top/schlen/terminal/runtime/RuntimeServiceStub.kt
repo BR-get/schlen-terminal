@@ -2,9 +2,15 @@ package top.schlen.terminal.runtime
 
 import top.schlen.terminal.ipc.*
 
-class RuntimeServiceStub : IRuntimeService.Stub() {
+class RuntimeServiceStub(private val application: android.app.Application) : IRuntimeService.Stub() {
     private var stateVersion = 0L
     private val pty = PtySessionManager()
+    private val rootfs = AlpineRootfsManager(application)
+
+    init {
+        pty.nativeLibraryDir = application.applicationInfo.nativeLibraryDir
+        pty.rootfsPath = if (rootfs.isInstalled()) rootfs.path() else null
+    }
 
     override fun getProtocolVersion(): ProtocolVersion = buildProtocolVersion()
 

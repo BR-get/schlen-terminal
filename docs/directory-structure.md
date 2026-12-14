@@ -18,7 +18,8 @@ SchlenTerminal/
 │   ├── testing.md
 │   ├── directory-structure.md
 │   ├── task-backlog.md
-│   └── workbuddy2api-plan.md
+│   ├── workbuddy2api-plan.md
+│   └── mirrors.md
 ├── app/
 │   └── src/main/java/.../ui/
 ├── runtime/

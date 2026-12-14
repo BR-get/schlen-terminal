@@ -3,39 +3,40 @@ package top.schlen.terminal
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.vtfx.compose.Terminal
+import com.google.vtfx.compose.TerminalFont
+import com.google.vtfx.compose.TerminalStyle
 import top.schlen.terminal.ipc.RuntimeSnapshotMeta
 import top.schlen.terminal.terminal.TerminalSessionHost
 
@@ -47,8 +48,8 @@ class MainActivity : ComponentActivity() {
         val terminalHost = TerminalSessionHost(this) { bytes -> runtime.sendPtyInput(bytes) }
         runtime.addOutputListener { batch -> terminalHost.feed(batch.bytes) }
         runtime.bind()
-        terminalHost.resize(80, 24)
-        runtime.resizePty(80, 24)
+        terminalHost.resize(132, 40)
+        runtime.resizePty(132, 40)
         setContent {
             SchlenTerminalTheme(darkTheme = true) {
                 val sizeClass = calculateWindowSizeClass(activity = this@MainActivity)
@@ -88,35 +89,61 @@ private fun SchlenApp(
     terminalHost: TerminalSessionHost,
     onRefresh: () -> Unit,
 ) {
-    var selected by remember { mutableStateOf(pages.first()) }
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        if (widthSizeClass == WindowWidthSizeClass.Compact) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(padding)
-                    .padding(16.dp),
-            ) {
-                Text("Schlen 终端", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                Text("首个里程碑 · 界面骨架与数据模型", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                RuntimeStatus(connectionState, snapshot, onRefresh, compact = true)
-                PageSelector(selected.title, onSelect = { title -> selected = pages.first { it.title == title } })
-                PageBody(selected, connectionState, snapshot, terminalHost)
-            }
-        } else {
-            Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(padding)) {
-                NavigationRail(containerColor = SchlenColors.Panel, contentColor = SchlenColors.Text) {
-                    pages.forEach { page ->
-                        NavigationRailItem(
-                            selected = selected.title == page.title,
-                            onClick = { selected = page },
-                            icon = { Text("•") },
-                            label = { Text(page.title) },
-                        )
-                    }
+    var selected by remember { mutableStateOf(pages[1]) }
+
+    Row(Modifier.fillMaxSize().background(SchlenColors.Night)) {
+        Sidebar(
+            selected = selected.title,
+            onSelect = { title -> selected = pages.first { it.title == title } },
+            compact = widthSizeClass == WindowWidthSizeClass.Compact,
+        )
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(SchlenColors.Night)
+                .padding(start = 12.dp, end = 12.dp, top = 42.dp, bottom = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painter = painterResource(R.drawable.martian_mono_logo),
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 10.dp).width(28.dp),
+                )
+                Column {
+                    Text("Schlen 终端", style = MaterialTheme.typography.titleLarge, color = SchlenColors.Secondary)
+                    Text("首个里程碑 · Runtime 联通与真实 PTY", style = MaterialTheme.typography.bodySmall, color = SchlenColors.TextMuted)
                 }
-                PageBody(selected, connectionState, snapshot, terminalHost)
+            }
+            RuntimeStatus(connectionState, snapshot, onRefresh)
+            PageBody(selected, connectionState, snapshot, terminalHost)
+        }
+    }
+}
+
+@Composable
+private fun Sidebar(selected: String, onSelect: (String) -> Unit, compact: Boolean) {
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(if (compact) 76.dp else 170.dp)
+            .background(SchlenColors.Panel)
+            .border(1.dp, SchlenColors.Line),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        pages.forEach { page ->
+            val active = page.title == selected
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(if (active) SchlenColors.PanelSoft else SchlenColors.Panel)
+                    .selectable(selected = active, role = Role.Tab, onClick = { onSelect(page.title) })
+                    .padding(horizontal = if (compact) 6.dp else 14.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    page.title,
+                    color = if (active) SchlenColors.Secondary else SchlenColors.Text,
+                    fontSize = if (compact) 11.sp else 14.sp,
+                )
             }
         }
     }
@@ -127,7 +154,6 @@ private fun RuntimeStatus(
     state: RuntimeConnectionState,
     snapshot: RuntimeSnapshotMeta?,
     onRefresh: () -> Unit,
-    compact: Boolean,
 ) {
     val label = when (state) {
         RuntimeConnectionState.Disconnected -> "Runtime：未连接"
@@ -139,14 +165,13 @@ private fun RuntimeStatus(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = if (compact) 8.dp else 12.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .padding(top = 10.dp)
             .background(SchlenColors.Panel)
-            .border(1.dp, SchlenColors.Line, RoundedCornerShape(12.dp))
+            .border(1.dp, SchlenColors.Line)
             .selectable(selected = true, role = Role.Button, onClick = onRefresh)
-            .padding(12.dp),
+            .padding(10.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(label, color = if (state is RuntimeConnectionState.Connected) SchlenColors.Secondary else SchlenColors.TextMuted)
             Text("IPC 协议：$version    实例：${snapshot?.instanceCount ?: 0}    会话：${snapshot?.sessionCount ?: 0}", color = SchlenColors.TextMuted, style = MaterialTheme.typography.bodySmall)
         }
@@ -154,75 +179,43 @@ private fun RuntimeStatus(
 }
 
 @Composable
-private fun PageSelector(selected: String, onSelect: (String) -> Unit) {
-    val scrollState = rememberScrollState()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 14.dp)
-            .horizontalScroll(scrollState),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        pages.forEach { page ->
-            val active = page.title == selected
-            Box(
-                modifier = Modifier
-                    .width(112.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (active) SchlenColors.PanelSoft else SchlenColors.Panel)
-                    .border(1.dp, if (active) SchlenColors.Primary else SchlenColors.Line, RoundedCornerShape(14.dp))
-                    .selectable(selected = active, role = Role.Tab, onClick = { onSelect(page.title) })
-                    .padding(horizontal = 10.dp, vertical = 14.dp),
-            ) {
-                Text(
-                    page.title,
-                    color = if (active) SchlenColors.Secondary else SchlenColors.Text,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun PageBody(page: PageDef, connectionState: RuntimeConnectionState, snapshot: RuntimeSnapshotMeta?, terminalHost: TerminalSessionHost) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-    ) {
+    Column(Modifier.fillMaxSize().padding(top = 10.dp)) {
         Text(page.title, style = MaterialTheme.typography.headlineSmall, color = SchlenColors.Text)
         Text(page.subtitle, style = MaterialTheme.typography.bodyMedium, color = SchlenColors.TextMuted)
         if (page.title == "终端") {
+            val style = TerminalStyle(
+                colors = com.google.vtfx.compose.TerminalColors.Dark,
+                font = TerminalFont.Resources(
+                    regular = R.font.martian_mono_regular,
+                    bold = R.font.martian_mono_bold,
+                ),
+                fontSize = 13.sp,
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = 16.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(SchlenColors.Panel)
-                    .border(1.dp, SchlenColors.Line, RoundedCornerShape(16.dp)),
+                    .padding(top = 8.dp)
+                    .background(SchlenColors.Night)
+                    .border(1.dp, SchlenColors.Line),
             ) {
-                Terminal(session = terminalHost.session, modifier = Modifier.fillMaxSize())
+                Terminal(session = terminalHost.session, modifier = Modifier.fillMaxSize(), style = style)
             }
             return
         }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .padding(top = 8.dp)
                 .background(SchlenColors.Panel)
-                .border(1.dp, SchlenColors.Line, RoundedCornerShape(16.dp))
-                .padding(18.dp),
+                .border(1.dp, SchlenColors.Line)
+                .padding(16.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("状态：${when (connectionState) { RuntimeConnectionState.Connected -> "Runtime 已联通"; RuntimeConnectionState.Connecting -> "Runtime 连接中"; RuntimeConnectionState.Disconnected -> "Runtime 未连接"; is RuntimeConnectionState.Error -> "Runtime 错误" }}", color = SchlenColors.Secondary)
-                if (snapshot != null) {
-                    Text("协议 ${snapshot.protocolVersion.major}.${snapshot.protocolVersion.minor}.${snapshot.protocolVersion.patch} · 状态版本 ${snapshot.stateVersion}", color = SchlenColors.Text)
-                }
-                Text("本里程碑提供界面骨架、数据模型、IPC 接口和 RuntimeService stub。", color = SchlenColors.Text)
-                Text("PRoot、PTY、Shizuku、插件执行、快照和 WorkBuddy 网关尚未接入。", color = SchlenColors.TextMuted)
+                if (snapshot != null) Text("协议 ${snapshot.protocolVersion.major}.${snapshot.protocolVersion.minor}.${snapshot.protocolVersion.patch} · 状态版本 ${snapshot.stateVersion}", color = SchlenColors.Text)
+                Text("本里程碑提供界面骨架、数据模型、IPC 接口、PTY shell 与容器准备。", color = SchlenColors.Text)
+                Text("Shizuku、插件执行、快照和 WorkBuddy 网关尚未接入。", color = SchlenColors.TextMuted)
             }
         }
     }

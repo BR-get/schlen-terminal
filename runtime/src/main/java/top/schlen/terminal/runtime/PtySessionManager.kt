@@ -4,6 +4,7 @@ import android.os.RemoteException
 import top.schlen.terminal.ipc.IRuntimeCallback
 import top.schlen.terminal.ipc.OutputBatchDto
 import top.schlen.terminal.native_runtime.PtyNative
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -35,15 +36,29 @@ class PtySessionManager {
         }
     }
 
+    var nativeLibraryDir: String? = null
+    var rootfsPath: String? = null
+
     fun open(command: String = "/system/bin/sh -i"): Boolean {
         close()
-        val id = native.nativeOpen(command, outputCallback)
+        val actualCommand = buildContainerCommand(command)
+        val id = native.nativeOpen(actualCommand, outputCallback)
         return if (id >= 0) {
             ptyId.set(id)
             true
         } else {
             false
         }
+    }
+
+    private fun buildContainerCommand(fallback: String): String {
+        val root = rootfsPath ?: return fallback
+        val libDir = nativeLibraryDir ?: return fallback
+        val proot = File(libDir, "proot")
+        val loader = File(libDir, "libproot_loader.so")
+        if (!proot.exists() || !root.let { File(it, "bin/sh").exists() }) return fallback
+        val loaderEnv = if (loader.exists()) "PROOT_LOADER=${loader.absolutePath} " else ""
+        return "$loaderEnv${proot.absolutePath} -r ${File(root).absolutePath} -0 /bin/sh -i"
     }
 
     fun write(bytes: ByteArray) {
