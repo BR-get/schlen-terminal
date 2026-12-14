@@ -121,7 +121,9 @@ Java_top_schlen_terminal_native_1runtime_PtyNative_nativeOpen(JNIEnv* env, jobje
 
     if (child == 0) {
         setenv("TERM", "xterm-256color", 1);
+        __android_log_print(ANDROID_LOG_INFO, kTag, "child exec: %s", cmd);
         execl("/system/bin/sh", "sh", "-c", cmd, (char*) nullptr);
+        __android_log_print(ANDROID_LOG_ERROR, kTag, "execl failed: %s", strerror(errno));
         _exit(127);
     }
 

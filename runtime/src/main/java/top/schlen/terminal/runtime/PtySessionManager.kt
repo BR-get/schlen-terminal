@@ -5,6 +5,7 @@ import top.schlen.terminal.ipc.IRuntimeCallback
 import top.schlen.terminal.ipc.OutputBatchDto
 import top.schlen.terminal.native_runtime.PtyNative
 import java.io.File
+import android.util.Log
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -42,6 +43,7 @@ class PtySessionManager {
     fun open(command: String = "/system/bin/sh -i"): Boolean {
         close()
         val actualCommand = buildContainerCommand(command)
+        Log.i("SchlenPty", "open command=$actualCommand")
         val id = native.nativeOpen(actualCommand, outputCallback)
         return if (id >= 0) {
             ptyId.set(id)
@@ -54,9 +56,10 @@ class PtySessionManager {
     private fun buildContainerCommand(fallback: String): String {
         val root = rootfsPath ?: return fallback
         val libDir = nativeLibraryDir ?: return fallback
-        val proot = File(libDir, "proot")
+        val proot = File(libDir, "libproot.so")
         val loader = File(libDir, "libproot_loader.so")
-        if (!proot.exists() || !root.let { File(it, "bin/sh").exists() }) return fallback
+        Log.i("SchlenPty", "container check proot=${proot.exists()} path=${proot.absolutePath} sh=${File(root, "bin/sh").exists()} loader=${loader.exists()}")
+        if (!proot.exists() || !File(root, "bin/sh").exists()) return fallback
         val loaderEnv = if (loader.exists()) "PROOT_LOADER=${loader.absolutePath} " else ""
         return "$loaderEnv${proot.absolutePath} -r ${File(root).absolutePath} -0 /bin/sh -i"
     }

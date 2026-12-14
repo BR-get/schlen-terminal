@@ -7,6 +7,7 @@ set(TALLOC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/talloc)
 add_library(schlen_pty SHARED pty_jni.cpp)
 find_library(log-lib log)
 target_link_libraries(schlen_pty ${log-lib})
+target_link_options(schlen_pty PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
 
 # PRoot is built as a PIE executable. Android loads it from nativeLibraryDir with
 # an apk_data_file label, which permits execve under untrusted_app W^X rules.
@@ -86,9 +87,18 @@ target_compile_definitions(talloc_static PRIVATE
     TALLOC_BUILD_VERSION_RELEASE=3
 )
 
-add_executable(proot ${PROOT_DIR}/src/cli/proot.c)
-target_link_libraries(proot proot_core talloc_static ${log-lib})
-set_target_properties(proot PROPERTIES
+add_library(libproot SHARED ${PROOT_DIR}/src/cli/proot.c)
+target_link_libraries(libproot proot_core talloc_static ${log-lib})
+target_link_options(libproot PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
+set_target_properties(libproot PROPERTIES
     OUTPUT_NAME "proot"
     POSITION_INDEPENDENT_CODE ON
 )
+
+add_library(libproot_loader SHARED ${PROOT_DIR}/src/loader/loader.c)
+target_link_options(libproot_loader PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
+set_target_properties(libproot_loader PROPERTIES
+    OUTPUT_NAME "proot_loader"
+    POSITION_INDEPENDENT_CODE ON
+)
+target_include_directories(libproot_loader PRIVATE ${PROOT_DIR}/src ${CMAKE_CURRENT_BINARY_DIR})

@@ -36,11 +36,19 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
     override fun listInstances(page: PageRequest?): InstancePage = InstancePage(emptyList(), null, 0)
     override fun createInstance(request: CreateInstanceRequest?): OperationHandle = stubOperation()
     override fun deleteInstance(instanceId: String?): OperationHandle = stubOperation()
-    override fun startInstance(instanceId: String?): OperationHandle = stubOperation()
+    override fun startInstance(instanceId: String?): OperationHandle {
+        val installed = rootfs.install(MirrorRegistry.defaultOrder.map { it.alpineBaseUrl })
+        if (installed) {
+            pty.rootfsPath = rootfs.path()
+        }
+        return stubOperation()
+    }
     override fun stopInstance(instanceId: String?): OperationHandle = stubOperation()
 
     override fun listSessions(page: PageRequest?): SessionPage = SessionPage(emptyList(), null, 0)
     override fun openSession(request: OpenSessionRequest?): OperationHandle {
+        val installed = rootfs.install(MirrorRegistry.defaultOrder.map { it.alpineBaseUrl })
+        if (installed) pty.rootfsPath = rootfs.path()
         pty.open()
         return stubOperation()
     }
