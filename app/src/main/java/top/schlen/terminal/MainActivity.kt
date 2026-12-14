@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -139,7 +138,7 @@ private fun SchlenApp(
 ) {
     var selected by remember { mutableStateOf(pages[1]) }
     Box(Modifier.fillMaxSize().background(SchlenColors.Night)) {
-        Row(Modifier.fillMaxSize().imePadding()) {
+        Row(Modifier.fillMaxSize()) {
             if (leftSidebar) {
                 Sidebar(
                     selected.title,
