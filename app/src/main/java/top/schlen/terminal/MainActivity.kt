@@ -1,11 +1,14 @@
 package top.schlen.terminal
 
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,9 +18,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
@@ -30,18 +35,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.vtfx.compose.Terminal
+import com.google.vtfx.compose.TerminalColors
 import com.google.vtfx.compose.TerminalFont
 import com.google.vtfx.compose.TerminalStyle
+import com.google.vtfx.core.CursorShape
 import top.schlen.terminal.ipc.RuntimeSnapshotMeta
 import top.schlen.terminal.terminal.TerminalSessionHost
 
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
 class MainActivity : ComponentActivity() {
+    private var leftSidebar by mutableStateOf(true)
+    private var rightPanel by mutableStateOf(false)
+    private var commandInput by mutableStateOf("")
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_UP -> { leftSidebar = !leftSidebar; true }
+        KeyEvent.KEYCODE_VOLUME_DOWN -> { rightPanel = !rightPanel; true }
+        else -> super.onKeyDown(keyCode, event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val runtime = RuntimeConnection.get(this)
@@ -55,11 +73,25 @@ class MainActivity : ComponentActivity() {
                 val sizeClass = calculateWindowSizeClass(activity = this@MainActivity)
                 val connectionState by runtime.state.collectAsState()
                 val snapshot by runtime.snapshot.collectAsState()
+                val theme by androidx.compose.runtime.rememberUpdatedState(TerminalThemeStore.current)
                 SchlenApp(
                     widthSizeClass = sizeClass.widthSizeClass,
                     connectionState = connectionState,
                     snapshot = snapshot,
                     terminalHost = terminalHost,
+                    theme = theme,
+                    leftSidebar = leftSidebar,
+                    rightPanel = rightPanel,
+                    commandInput = commandInput,
+                    onCommandInput = { commandInput = it },
+                    onSendCommand = {
+                        if (commandInput.isNotEmpty()) {
+                            terminalHost.session.sendText(commandInput + "\n")
+                            commandInput = ""
+                        }
+                    },
+                    onToggleLeft = { leftSidebar = !leftSidebar },
+                    onToggleRight = { rightPanel = !rightPanel },
                     onRefresh = { runtime.refresh() },
                 )
             }
@@ -87,35 +119,58 @@ private fun SchlenApp(
     connectionState: RuntimeConnectionState,
     snapshot: RuntimeSnapshotMeta?,
     terminalHost: TerminalSessionHost,
+    theme: TerminalThemeSettings,
+    leftSidebar: Boolean,
+    rightPanel: Boolean,
+    commandInput: String,
+    onCommandInput: (String) -> Unit,
+    onSendCommand: () -> Unit,
+    onToggleLeft: () -> Unit,
+    onToggleRight: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     var selected by remember { mutableStateOf(pages[1]) }
-
-    Row(Modifier.fillMaxSize().background(SchlenColors.Night)) {
-        Sidebar(
-            selected = selected.title,
-            onSelect = { title -> selected = pages.first { it.title == title } },
-            compact = widthSizeClass == WindowWidthSizeClass.Compact,
-        )
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(SchlenColors.Night)
-                .padding(start = 12.dp, end = 12.dp, top = 42.dp, bottom = 12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(R.drawable.martian_mono_logo),
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 10.dp).width(28.dp),
+    Box(Modifier.fillMaxSize().background(SchlenColors.Night)) {
+        Row(Modifier.fillMaxSize()) {
+            if (leftSidebar) {
+                Sidebar(
+                    selected.title,
+                    { title -> selected = pages.first { it.title == title } },
+                    widthSizeClass == WindowWidthSizeClass.Compact,
                 )
-                Column {
-                    Text("Schlen 终端", style = MaterialTheme.typography.titleLarge, color = SchlenColors.Secondary)
-                    Text("首个里程碑 · Runtime 联通与真实 PTY", style = MaterialTheme.typography.bodySmall, color = SchlenColors.TextMuted)
-                }
             }
-            RuntimeStatus(connectionState, snapshot, onRefresh)
-            PageBody(selected, connectionState, snapshot, terminalHost)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(SchlenColors.Night)
+                    .padding(start = 12.dp, end = 12.dp, top = 54.dp, bottom = 12.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        painterResource(R.drawable.martian_mono_logo),
+                        null,
+                        Modifier.padding(end = 10.dp).width(24.dp),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("Schlen 终端", style = MaterialTheme.typography.titleMedium, color = SchlenColors.Secondary, maxLines = 1)
+                        Text("音量+ 左栏 · 音量- 右栏 · 命令高亮", style = MaterialTheme.typography.bodySmall, color = SchlenColors.TextMuted, maxLines = 1)
+                    }
+                    Text("◧", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onToggleLeft).padding(8.dp))
+                    Text("◨", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onToggleRight).padding(8.dp))
+                }
+                RuntimeStatus(connectionState, snapshot, onRefresh)
+                PageBody(selected, connectionState, snapshot, terminalHost, theme)
+                CommandBar(commandInput, onCommandInput, onSendCommand)
+            }
+        }
+        if (rightPanel) {
+            Box(Modifier.fillMaxSize().background(Color(0x33000000)), contentAlignment = Alignment.CenterEnd) {
+                QuickPanel(theme, terminalHost, onToggleRight)
+            }
         }
     }
 }
@@ -123,38 +178,24 @@ private fun SchlenApp(
 @Composable
 private fun Sidebar(selected: String, onSelect: (String) -> Unit, compact: Boolean) {
     Column(
-        modifier = Modifier
-            .fillMaxHeight()
-            .width(if (compact) 76.dp else 170.dp)
-            .background(SchlenColors.Panel)
-            .border(1.dp, SchlenColors.Line),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.fillMaxHeight().width(if (compact) 76.dp else 150.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         pages.forEach { page ->
             val active = page.title == selected
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(if (active) SchlenColors.PanelSoft else SchlenColors.Panel)
-                    .selectable(selected = active, role = Role.Tab, onClick = { onSelect(page.title) })
-                    .padding(horizontal = if (compact) 6.dp else 14.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().background(if (active) SchlenColors.PanelSoft else SchlenColors.Panel)
+                    .selectable(active, role = Role.Tab, onClick = { onSelect(page.title) })
+                    .padding(horizontal = if (compact) 6.dp else 12.dp, vertical = 10.dp),
             ) {
-                Text(
-                    page.title,
-                    color = if (active) SchlenColors.Secondary else SchlenColors.Text,
-                    fontSize = if (compact) 11.sp else 14.sp,
-                )
+                Text(page.title, color = if (active) SchlenColors.Secondary else SchlenColors.Text, fontSize = if (compact) 11.sp else 14.sp)
             }
         }
     }
 }
 
 @Composable
-private fun RuntimeStatus(
-    state: RuntimeConnectionState,
-    snapshot: RuntimeSnapshotMeta?,
-    onRefresh: () -> Unit,
-) {
+private fun RuntimeStatus(state: RuntimeConnectionState, snapshot: RuntimeSnapshotMeta?, onRefresh: () -> Unit) {
     val label = when (state) {
         RuntimeConnectionState.Disconnected -> "Runtime：未连接"
         RuntimeConnectionState.Connecting -> "Runtime：连接中"
@@ -163,60 +204,103 @@ private fun RuntimeStatus(
     }
     val version = snapshot?.protocolVersion?.let { "${it.major}.${it.minor}.${it.patch}" } ?: "-"
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp)
-            .background(SchlenColors.Panel)
-            .border(1.dp, SchlenColors.Line)
-            .selectable(selected = true, role = Role.Button, onClick = onRefresh)
-            .padding(10.dp),
+        Modifier.fillMaxWidth().padding(top = 10.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line)
+            .selectable(true, role = Role.Button, onClick = onRefresh).padding(10.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(label, color = if (state is RuntimeConnectionState.Connected) SchlenColors.Secondary else SchlenColors.TextMuted)
-            Text("IPC 协议：$version    实例：${snapshot?.instanceCount ?: 0}    会话：${snapshot?.sessionCount ?: 0}", color = SchlenColors.TextMuted, style = MaterialTheme.typography.bodySmall)
+            Text("IPC：$version · 实例 ${snapshot?.instanceCount ?: 0} · 会话 ${snapshot?.sessionCount ?: 0}", color = SchlenColors.TextMuted, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
 
 @Composable
-private fun PageBody(page: PageDef, connectionState: RuntimeConnectionState, snapshot: RuntimeSnapshotMeta?, terminalHost: TerminalSessionHost) {
+private fun PageBody(page: PageDef, connectionState: RuntimeConnectionState, snapshot: RuntimeSnapshotMeta?, terminalHost: TerminalSessionHost, theme: TerminalThemeSettings) {
     Column(Modifier.fillMaxSize().padding(top = 10.dp)) {
         Text(page.title, style = MaterialTheme.typography.headlineSmall, color = SchlenColors.Text)
         Text(page.subtitle, style = MaterialTheme.typography.bodyMedium, color = SchlenColors.TextMuted)
         if (page.title == "终端") {
-            val style = TerminalStyle(
-                colors = com.google.vtfx.compose.TerminalColors.Dark,
-                font = TerminalFont.Resources(
-                    regular = R.font.martian_mono_regular,
-                    bold = R.font.martian_mono_bold,
-                ),
-                fontSize = 13.sp,
+            val terminalColors = TerminalColors(
+                foreground = Color(theme.foreground),
+                background = Color(theme.background),
+                cursor = Color(theme.cursor),
+                palette = theme.palette.map(::Color),
+                selection = Color(0x664D90FE),
+                searchMatch = Color(0x66FFD600),
+                searchCurrentMatch = Color(0xAAFF8F00),
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 8.dp)
-                    .background(SchlenColors.Night)
-                    .border(1.dp, SchlenColors.Line),
-            ) {
-                Terminal(session = terminalHost.session, modifier = Modifier.fillMaxSize(), style = style)
+            val fontRes = when (theme.fontFamily) {
+                TerminalThemeSettings.FontChoice.REGULAR -> R.font.martian_mono_regular
+                TerminalThemeSettings.FontChoice.CONDENSED -> R.font.martian_mono_condensed_regular
+                TerminalThemeSettings.FontChoice.BOLD -> R.font.martian_mono_bold
+            }
+            val style = TerminalStyle(
+                colors = terminalColors,
+                font = TerminalFont.Resources(fontRes),
+                fontSize = theme.fontSizeSp.sp,
+                cursorShape = theme.cursorShape,
+                cursorBlinking = theme.cursorBlinking,
+                padding = androidx.compose.foundation.layout.PaddingValues(theme.paddingDp.dp),
+            )
+            Box(Modifier.fillMaxSize().padding(top = 8.dp).background(Color(theme.background)).border(1.dp, SchlenColors.Line)) {
+                Terminal(terminalHost.session, Modifier.fillMaxSize(), style = style)
             }
             return
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 8.dp)
-                .background(SchlenColors.Panel)
-                .border(1.dp, SchlenColors.Line)
-                .padding(16.dp),
-        ) {
+        Box(Modifier.fillMaxSize().padding(top = 8.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line).padding(16.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("状态：${when (connectionState) { RuntimeConnectionState.Connected -> "Runtime 已联通"; RuntimeConnectionState.Connecting -> "Runtime 连接中"; RuntimeConnectionState.Disconnected -> "Runtime 未连接"; is RuntimeConnectionState.Error -> "Runtime 错误" }}", color = SchlenColors.Secondary)
+                Text("状态：${connectionState.javaClass.simpleName}", color = SchlenColors.Secondary)
                 if (snapshot != null) Text("协议 ${snapshot.protocolVersion.major}.${snapshot.protocolVersion.minor}.${snapshot.protocolVersion.patch} · 状态版本 ${snapshot.stateVersion}", color = SchlenColors.Text)
-                Text("本里程碑提供界面骨架、数据模型、IPC 接口、PTY shell 与容器准备。", color = SchlenColors.Text)
-                Text("Shizuku、插件执行、快照和 WorkBuddy 网关尚未接入。", color = SchlenColors.TextMuted)
+                Text("终端页：真实 PTY · NDK PRoot 已编译 · Alpine rootfs 管理器已接入。", color = SchlenColors.Text)
+                Text("主题编辑器在右侧栏（音量-），命令高亮在底部输入框。", color = SchlenColors.TextMuted)
             }
         }
+    }
+}
+
+@Composable
+private fun CommandBar(text: String, onTextChange: (String) -> Unit, onSend: () -> Unit) {
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line).padding(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("> ", color = SchlenColors.Secondary)
+            androidx.compose.foundation.text.BasicTextField(
+                value = text,
+                onValueChange = onTextChange,
+                modifier = Modifier.weight(1f).horizontalScroll(scroll),
+                singleLine = true,
+            ) { CommandOverlay(text, TerminalThemeStore.current) }
+            Text("运行", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onSend).padding(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun QuickPanel(theme: TerminalThemeSettings, terminalHost: TerminalSessionHost, onClose: () -> Unit) {
+    Column(Modifier.fillMaxHeight().width(270.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("快捷命令", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleMedium)
+        listOf("pwd\n", "ls -la\n", "uname -a\n", "clear\n", "exit\n").forEach { cmd ->
+            Text(cmd.trim(), color = SchlenColors.Text, modifier = Modifier.selectable(true, role = Role.Button, onClick = { terminalHost.session.sendText(cmd) }).background(SchlenColors.PanelSoft).padding(8.dp).fillMaxWidth())
+        }
+        Text("主题编辑器", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleMedium)
+        Text("字号 ${theme.fontSizeSp.toInt()}sp", color = SchlenColors.Text)
+        Slider(value = theme.fontSizeSp, onValueChange = { v: Float -> TerminalThemeStore.update { it.copy(fontSizeSp = v) } }, valueRange = 10f..22f)
+        Text("行距 ${theme.lineHeightSp.toInt()}sp", color = SchlenColors.Text)
+        Slider(value = theme.lineHeightSp, onValueChange = { v: Float -> TerminalThemeStore.update { it.copy(lineHeightSp = v) } }, valueRange = 11f..26f)
+        Text("边距 ${theme.paddingDp}dp", color = SchlenColors.Text)
+        Slider(value = theme.paddingDp.toFloat(), onValueChange = { v: Float -> TerminalThemeStore.update { it.copy(paddingDp = v.toInt()) } }, valueRange = 0f..12f)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("闪烁光标", color = SchlenColors.Text, modifier = Modifier.weight(1f))
+            Switch(theme.cursorBlinking, { v -> TerminalThemeStore.update { it.copy(cursorBlinking = v) } })
+        }
+        Text("字体：${theme.fontFamily.name}", color = SchlenColors.TextMuted)
+        listOf(TerminalThemeSettings.FontChoice.REGULAR, TerminalThemeSettings.FontChoice.CONDENSED, TerminalThemeSettings.FontChoice.BOLD).forEach { choice ->
+            Text(choice.name, color = if (theme.fontFamily == choice) SchlenColors.Secondary else SchlenColors.Text, modifier = Modifier.selectable(theme.fontFamily == choice, role = Role.RadioButton, onClick = { TerminalThemeStore.update { it.copy(fontFamily = choice) } }).padding(4.dp))
+        }
+        Text("光标：${theme.cursorShape.name}", color = SchlenColors.TextMuted)
+        listOf(CursorShape.Block, CursorShape.Underline, CursorShape.Bar).forEach { shape ->
+            Text(shape.name, color = if (theme.cursorShape == shape) SchlenColors.Secondary else SchlenColors.Text, modifier = Modifier.selectable(theme.cursorShape == shape, role = Role.RadioButton, onClick = { TerminalThemeStore.update { it.copy(cursorShape = shape) } }).padding(4.dp))
+        }
+        Text("关闭（音量-）", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onClose).padding(8.dp))
     }
 }
