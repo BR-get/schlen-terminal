@@ -34,4 +34,12 @@ class SharedConfigStore {
             list.removeAll { it.instanceId == instanceId }
         }
     }
+
+    @Synchronized
+    fun forAgent(agentId: String): List<AgentConfigProjection> =
+        projections[agentId]?.toList().orEmpty()
+
+    @Synchronized
+    fun all(): List<AgentConfigProjection> =
+        projections.values.flatten()
 }

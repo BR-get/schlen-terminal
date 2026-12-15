@@ -86,7 +86,7 @@ Minimum fields:
   - Target Alpine rootfs must provide `libstdc++` (Alpine packages `libstdc++`/`libgcc`) before launching.
   - Build notes: Bun 1.4.4 must be on `PATH` for postinstall; `--skip-web-ui` produces a headless CLI without embedded Rune Web UI assets.
   - PRoot note: Bun reads `/proc/self/exe`; the PRoot launcher must include `-b /proc`.
-  - Dual-runtime verified on `519dbac8`: PRoot Alpine and QEMU Alpine both pass SHA256, install, prompt-layer append, `opencode v2.5.1 --version` and `--help`; the QEMU test used `/dev/shm` because the 738 MB guest root disk has only ~122 MB free.
+  - Dual-runtime verified on `519dbac8`: PRoot Alpine and QEMU Alpine both pass SHA256, install, prompt-layer append, `opencode v2.5.1 --version` and `--help`; installed into the 4 GB QEMU guest under `/opt/schlen/packages/opencode-2.5.1` with ~3.1 GB free remaining.
 
 ## GrokBuild
 
@@ -102,7 +102,7 @@ Minimum fields:
   - Artifact: AArch64 ELF, statically linked musl, embedded self-compiled musl ripgrep 15.0.0.
   - Build notes: `sqlite-vec` 0.1.7-alpha.2 needs BSD `u_int*_t` aliases under musl, handled by a build-time compiler wrapper injecting a compat header only for `sqlite-vec.c`; `xai-grok-tools` and `xai-grok-shell` need `GROK_TOOLS_BUNDLE_RG_PATH` / `GROK_SHELL_BUNDLE_RG_PATH`, auto-supplied by building musl ripgrep 15.0.0.
   - Git dependencies `async-openai` and `nucleo` are pinned in `Cargo.lock`; local mirrors can be wired through `GIT_CONFIG_GLOBAL` when GitHub is slow.
-  - Dual-runtime verified on `519dbac8`: PRoot Alpine and QEMU Alpine both pass SHA256, install, prompt-layer append, `grok 1.0.45 --version` and `--help`; the QEMU test used `/dev/shm` because the 738 MB guest root disk has only ~122 MB free.
+  - Dual-runtime verified on `519dbac8`: PRoot Alpine and QEMU Alpine both pass SHA256, install, prompt-layer append, `grok 1.0.45 --version` and `--help`; installed into the 4 GB QEMU guest under `/opt/schlen/packages/grok-build-1.0.45`.
 
 ## Common package rules
 

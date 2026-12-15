@@ -84,11 +84,21 @@ Design skeleton using verified upstream configuration facts.
 - OpenCode `2.5.1` package built: `prebuilt/agent-packages/opencode-2.5.1-aarch64-musl-alpine.tar.zst`, SHA256 `8e11c559cf02836831ea4d4c576d35dda20647cffbd75fef4c8fa3af014fe5f1`; musl dynamic binary requiring `libstdc++.so.6` in target rootfs.
 - Grok Build `1.0.45` package built: `prebuilt/agent-packages/grok-build-1.0.45-aarch64-musl-alpine.tar.zst`, SHA256 `03d7d7a2bd93ef2f733d88700c461dc98af8b524fc605c33f8529da1aae5554b`; statically linked musl binary with embedded musl ripgrep 15.0.0.
 
-- Dual-runtime verified on `519dbac8` (PRoot Alpine + QEMU Alpine): SHA256, install, prompt layers, CLI version/help for both OpenCode and Grok Build. QEMU verification staged binaries under `/dev/shm` because the current guest root disk is 768 MB with ~122 MB free.
+- Dual-runtime verified on `519dbac8` (PRoot Alpine + QEMU Alpine): SHA256, install, prompt layers, CLI version/help for both OpenCode and Grok Build. QEMU guest root disk is expanded to 4 GB (compact qcow2 ~83 MB, asset version 15), and both packages were installed into the real `/opt/schlen/packages/` in the app-launched guest.
+
+## Implemented foundations (pure JVM / Android)
+
+- `ConfigProjectionPlanner` and `SharedConfigStore`: engine-specific config paths and append-only runtime prompt layers.
+- `SharedAgentPackageInstaller`: validated atomic install/verify script planning for PRoot and QEMU roots.
+- `SshRouteTable` / `SshProvisioningPlanner`: unique port allocation, per-instance authorization, connection info, QEMU hostfwd args.
+- `Monitoring` / `LocalResourceSampler`: `/proc/stat`, `/proc/meminfo`, disk usage, threshold alerts.
+- `Snapshots`: powered-off instance snapshot guard, credential masking, restore validation, in-memory registry.
+- `SessionMigrationPlanner`: migration blockers, package/credential checks, rollback steps.
 
 ## Open issues
 
-- Expand the QEMU guest qcow2/root filesystem before real package installation into `/opt/schlen/packages`, and wire `prebuilt/agent-packages/` into the App installer.
+- Wire the installer planner and foundations into App UI/AIDL operations and real filesystem execution.
+- Add `py3-pip` and FreeHand runtime dependencies to the lean guest rootfs if FreeHand is expected to install inside QEMU.
 - Verify remaining Freehand provider login flows and sandbox boundaries.
 - Define migration manifest and credential reference format.
 - Define per-engine hot-switch capability matrix after device testing.

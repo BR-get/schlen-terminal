@@ -7,5 +7,6 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":runtime-api"))
     testImplementation(libs.junit)
 }

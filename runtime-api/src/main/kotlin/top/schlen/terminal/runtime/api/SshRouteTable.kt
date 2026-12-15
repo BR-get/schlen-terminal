@@ -21,6 +21,7 @@ class SshRouteTable {
         runtimeType: RuntimeType,
         publicKeyRef: String,
         preferredPort: Int? = null,
+        authorized: Boolean = true,
     ): SshRoute {
         remove(instanceId)
         val port = allocatePort(preferredPort)
@@ -30,7 +31,7 @@ class SshRouteTable {
             address = "127.0.0.1",
             hostPort = port,
             publicKeyRef = publicKeyRef,
-            authorized = true,
+            authorized = authorized,
             healthy = false,
         )
         routes[instanceId] = route
@@ -50,7 +51,35 @@ class SshRouteTable {
     }
 
     @Synchronized
+    fun setAuthorized(instanceId: String, authorized: Boolean): SshRoute? {
+        val old = routes[instanceId] ?: return null
+        val updated = old.copy(authorized = authorized)
+        routes[instanceId] = updated
+        return updated
+    }
+
+    @Synchronized
+    fun get(instanceId: String): SshRoute? = routes[instanceId]
+
+    @Synchronized
+    fun routeForPort(hostPort: Int): SshRoute? = routes.values.firstOrNull { it.hostPort == hostPort }
+
+    @Synchronized
     fun list(): List<SshRoute> = routes.values.toList()
+
+    @Synchronized
+    fun connectionInfo(instanceId: String): SshConnectionInfo? {
+        val route = routes[instanceId] ?: return null
+        if (!route.authorized) return null
+        return SshConnectionInfo(
+            instanceId = route.instanceId,
+            runtimeType = route.runtimeType,
+            address = route.address,
+            port = route.hostPort,
+            keyRef = route.publicKeyRef,
+            command = listOf("ssh", "-i", route.publicKeyRef, "-p", route.hostPort.toString(), "root@${route.address}"),
+        )
+    }
 
     private fun allocatePort(preferred: Int?): Int {
         if (preferred != null && preferred !in usedPorts && preferred in PORT_RANGE) {
@@ -72,5 +101,70 @@ class SshRouteTable {
         private const val PORT_START = 22200
         private const val PORT_END = 23200
         private val PORT_RANGE = PORT_START..PORT_END
+    }
+}
+
+data class SshConnectionInfo(
+    val instanceId: String,
+    val runtimeType: RuntimeType,
+    val address: String,
+    val port: Int,
+    val keyRef: String,
+    val command: List<String>,
+)
+
+data class SshProvisionRequest(
+    val instanceId: String,
+    val runtimeType: RuntimeType,
+    val publicKeyRef: String,
+    val publicKey: String? = null,
+    val preferredPort: Int? = null,
+    val guestPort: Int = 22,
+)
+
+data class SshProvisionPlan(
+    val route: SshRoute,
+    val authorizedKeysPath: String,
+    val authorizedKeysContent: String?,
+    val sshdListenPort: Int,
+    val hostForwardArguments: List<String>,
+    val guestSshdConfigLines: List<String>,
+)
+
+object SshProvisioningPlanner {
+    const val AUTHORIZED_KEYS_PATH = "/root/.ssh/authorized_keys"
+    const val GUEST_SSHD_PORT = 22
+
+    fun plan(request: SshProvisionRequest, table: SshRouteTable): SshProvisionPlan {
+        val route = table.allocate(
+            instanceId = request.instanceId,
+            runtimeType = request.runtimeType,
+            publicKeyRef = request.publicKeyRef,
+            preferredPort = request.preferredPort,
+        )
+        val guestPort = request.guestPort.coerceIn(1, 65535)
+        val forwardArgs = if (request.runtimeType == RuntimeType.QEMU_TCG) {
+            listOf(
+                "-netdev",
+                "user,id=net0,hostfwd=tcp:${route.address}:${route.hostPort}-:$guestPort",
+            )
+        } else {
+            emptyList()
+        }
+        val configLines = listOf(
+            "Port $guestPort",
+            "PermitRootLogin yes",
+            "PubkeyAuthentication yes",
+            "PasswordAuthentication no",
+            "AuthorizedKeysFile .ssh/authorized_keys",
+        )
+        return SshProvisionPlan(
+            route = route,
+            authorizedKeysPath = AUTHORIZED_KEYS_PATH,
+            authorizedKeysContent = request.publicKey?.trim()?.takeIf { it.isNotEmpty() }?.plus("\n"),
+            sshdListenPort = guestPort,
+            hostForwardArguments = forwardArgs,
+            guestSshdConfigLines = configLines,
+        )
     }
 }
