@@ -311,6 +311,10 @@ private fun QuickPanel(theme: TerminalThemeSettings, terminalHost: TerminalSessi
     Column(Modifier.fillMaxHeight().width(270.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line).padding(start = 12.dp, end = 12.dp, top = 48.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("快捷命令", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleMedium)
         Text("启动 QEMU Alpine", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onStartQemu).background(SchlenColors.PanelSoft).padding(10.dp).fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Shizuku 桥接：${if (ShizukuUiState.enabled) "开" else "关"}", color = SchlenColors.Text, modifier = Modifier.weight(1f))
+            Switch(checked = ShizukuUiState.enabled, onCheckedChange = { ShizukuUiState.setBridgeEnabled(it) })
+        }
         listOf("pwd\n", "ls -la\n", "uname -a\n", "clear\n", "exit\n").forEach { cmd ->
             Text(cmd.trim(), color = SchlenColors.Text, modifier = Modifier.selectable(true, role = Role.Button, onClick = { terminalHost.session.sendText(cmd) }).background(SchlenColors.PanelSoft).padding(8.dp).fillMaxWidth())
         }

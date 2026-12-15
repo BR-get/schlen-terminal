@@ -69,6 +69,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - Room + DataStore 混合持久化；`:runtime` 是运行态数据主要写入方。
 - Android 13+ 媒体权限与 SAF 目录授权；`/sdcard/Android/data` 等特殊目录通过 Shizuku Bridge 扩展。
 - Shizuku 采用可选引导，按读取、写入、Shell、特殊目录分别授权；Shizuku 不等同 Root。
+- 设置界面必须有一个显式 Shizuku 总开关，默认关闭；关闭时不检测、不调用 Shizuku Binder，能力显示不可用；开启后仍按能力分别授权。
 - 所有设备操作前必须先询问并取得明确同意。
 
 ### 2.6 Agent、模型与配置共享
@@ -82,6 +83,9 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - 运行中 Provider/Model 切换按引擎能力处理：可热切立即应用；需要重启时提示确认并保留备份。
 - CC Switch 采用格式兼容与配置适配器路线，不移植桌面 UI。
 - Agent 配置与会话跨实例共享：App 私有共享 `ConfigStore` 为源，实例内投影到真实配置路径；凭据只保存引用与密文。
+- PRoot 与 QEMU TCG 共用同一份 Linux 用户态 Agent 通用包（按 Architecture + libc + 发行版族，如 `aarch64-alpine-musl`），不分别构建 PRoot/QEMU 专属 Agent 主体；差异留在 Runtime Adapter Layer。
+- 容器与迁移上下文通过追加式提示词层注入，原始 system/user prompt 默认保持不变；FreeHand 保持上游功能与流程，只通过支持的 `AGENTS.md`/配置机制做非侵入适配。
+- Provider 强制的身份改写规则（如 WorkBuddy system prompt `Grok -> assit`）作为独立 Provider Hook 记录，与追加式上下文提示分离。
 
 ### 2.7 WorkBuddy2API-Hub（wb-proxy）
 
@@ -233,6 +237,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - `docs/architecture.md`：进程、AIDL、服务与权限边界。
 - `docs/runtime.md`：PRoot、rootfs、PTY 与终端。
 - `docs/dual-runtime.md`：PRoot + QEMU TCG 双引擎已确认决策。
+- `docs/agent-runtime-policy.md`：共享 Agent 包、追加式提示词、FreeHand 非侵入约束与 Shizuku 总开关。
 - `docs/agents.md`：Engine Registry、Agent 配置与迁移。
 - `docs/plugins.md`：插件系统与 WorkBuddy2API-Hub。
 - `docs/workbuddy2api-plan.md`：WorkBuddy fork、prompt hook 与路由专项计划。

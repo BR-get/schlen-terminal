@@ -15,3 +15,12 @@ data class ShizukuEnvironment(
     val uid: Int? = null,
     val userServiceSupported: Boolean = false,
 )
+
+data class ShizukuBridgeSettings(
+    val enabled: Boolean = false,
+    val autoDetect: Boolean = true,
+    val requirePerCapabilityAuthorization: Boolean = true,
+) {
+    fun effectiveAvailability(environment: ShizukuEnvironment): ShizukuAvailability =
+        if (!enabled) ShizukuAvailability.UNAVAILABLE else environment.availability
+}
