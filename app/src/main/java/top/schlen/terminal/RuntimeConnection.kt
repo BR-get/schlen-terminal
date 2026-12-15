@@ -104,6 +104,12 @@ class RuntimeConnection private constructor(private val context: Context) {
         OperationResult(true, "OK", "session requested", sessionHandle ?: "")
     }.getOrNull()
 
+    fun startQemu(): OperationResult? = runCatching {
+        val result = service?.openQemuSession("qemu-default")
+        sessionHandle = result?.operationId
+        OperationResult(true, "OK", "qemu session requested", sessionHandle ?: "")
+    }.getOrNull()
+
     fun sendPtyInput(bytes: ByteArray): OperationResult? = runCatching {
         service?.sendInput(sessionHandle ?: "pty-main", InputBatch("pty-main", bytes, 0))
     }.getOrNull()

@@ -10,10 +10,13 @@ class QemuCommandBuilder(
         diskPath: String,
         sharedDir: String,
         sshHostPort: Int,
+        initPath: String? = "/bin/sh",
     ): List<String> {
         val resources = spec.config.resources
         val vcpus = resources.vcpus.coerceIn(1, 8)
         val memoryMb = resources.memoryMb.coerceIn(512, 16384)
+        val initArg = if (initPath != null) " init=$initPath" else ""
+        val append = "console=ttyAMA0 root=/dev/vda rw rootwait$initArg"
         return listOf(
             binaryPath,
             "-machine", "virt,accel=tcg",
@@ -29,9 +32,11 @@ class QemuCommandBuilder(
             "-device", "virtio-9p-device,fsdev=sdcard,mount_tag=sdcard",
             "-netdev", "user,id=net0,hostfwd=tcp:127.0.0.1:$sshHostPort-:22",
             "-device", "virtio-net-device,netdev=net0",
-            "-nographic",
-            "-serial", "mon:stdio",
-            "-append", "console=ttyAMA0 root=/dev/vda rw",
+            "-display", "none",
+            "-serial", "stdio",
+            "-monitor", "none",
+            "-no-reboot",
+            "-append", append,
         )
     }
 }

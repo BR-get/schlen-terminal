@@ -13,6 +13,8 @@ android {
 
 dependencies {
     implementation(project(":ipc"))
+    implementation(project(":runtime-api"))
+    implementation(project(":runtime-qemu"))
     implementation(project(":core-model"))
     implementation(project(":credential-store"))
     implementation(project(":agent-core"))

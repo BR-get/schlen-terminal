@@ -21,6 +21,13 @@ android {
         buildConfig = true
     }
 
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDir(rootProject.file("prebuilt/qemu"))
+            assets.srcDir(rootProject.file("prebuilt/qemu/guest"))
+        }
+    }
+
     packaging {
         jniLibs.useLegacyPackaging = true
         resources {

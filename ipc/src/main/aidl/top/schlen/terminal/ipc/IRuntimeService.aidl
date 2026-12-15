@@ -41,6 +41,7 @@ interface IRuntimeService {
 
     SessionPage listSessions(in PageRequest page);
     OperationHandle openSession(in OpenSessionRequest request);
+    OperationHandle openQemuSession(String instanceId);
     OperationHandle closeSession(String sessionId);
     OperationResult sendInput(String sessionId, in InputBatch request);
     OperationResult resizePty(String sessionId, int rows, int cols);

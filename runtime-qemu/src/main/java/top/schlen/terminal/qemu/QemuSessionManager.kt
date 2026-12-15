@@ -1,0 +1,126 @@
+package top.schlen.terminal.qemu
+
+import android.content.Context
+import android.os.RemoteException
+import android.util.Log
+import top.schlen.terminal.ipc.IRuntimeCallback
+import top.schlen.terminal.ipc.OutputBatchDto
+import top.schlen.terminal.native_runtime.PtyNative
+import top.schlen.terminal.runtime.api.Architecture
+import top.schlen.terminal.runtime.api.FileShareMode
+import top.schlen.terminal.runtime.api.InstanceSpec
+import top.schlen.terminal.runtime.api.QemuCommandBuilder
+import top.schlen.terminal.runtime.api.ResourceLimits
+import top.schlen.terminal.runtime.api.RuntimeConfig
+import top.schlen.terminal.runtime.api.RuntimeType
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+
+class QemuSessionManager(private val context: Context) {
+    private val native = PtyNative.instance
+    private val ptyId = AtomicInteger(-1)
+    private val sequence = AtomicLong(0)
+    private val callbacks = CopyOnWriteArrayList<Pair<String, IRuntimeCallback>>()
+
+    private val outputCallback = PtyNative.OutputCallback { bytes ->
+        val start = sequence.getAndAdd(bytes.size.toLong())
+        val batch = OutputBatchDto(
+            "qemu-main", start, start + bytes.size, System.currentTimeMillis(), bytes, false,
+        )
+        callbacks.forEach { (_, callback) ->
+            try {
+                callback.onOutputBatch(batch)
+            } catch (_: RemoteException) {
+                callbacks.removeAll { it.second == callback }
+            } catch (_: Exception) {
+                callbacks.removeAll { it.second == callback }
+            }
+        }
+    }
+
+    fun open(): Boolean {
+        close()
+        val libDir = File(context.applicationInfo.nativeLibraryDir)
+        val qemu = File(libDir, "libqemu-system-aarch64.so")
+        if (!qemu.exists()) {
+            Log.e("SchlenQemu", "missing qemu binary: ${qemu.absolutePath}")
+            return false
+        }
+        return try {
+            val images = File(context.filesDir, "qemu").apply { mkdirs() }
+            val kernel = copyAsset("vmlinuz-virt", File(images, "vmlinuz-virt"))
+            val initrd = copyAsset("initramfs-virt", File(images, "initramfs-virt"))
+            val disk = copyAsset("alpine-root.qcow2", File(images, "alpine-root.qcow2"))
+            val spec = InstanceSpec(
+                id = "qemu-default",
+                name = "Alpine AArch64 QEMU",
+                config = RuntimeConfig(
+                    runtimeType = RuntimeType.QEMU_TCG,
+                    distribution = "Alpine",
+                    architecture = Architecture.AARCH64,
+                    resources = ResourceLimits.QEMU_DEFAULT,
+                    fileShareMode = FileShareMode.VIRTFS_9P,
+                ),
+                diskRef = disk.absolutePath,
+                kernelRef = kernel.absolutePath,
+                initrdRef = initrd.absolutePath,
+            )
+            val args = QemuCommandBuilder(qemu.absolutePath).build(
+                spec, kernel.absolutePath, initrd.absolutePath, disk.absolutePath,
+                "/sdcard", 22222, initPath = "/bin/sh",
+            )
+            val command = buildString {
+                append("LD_LIBRARY_PATH=").append(shellQuote(libDir.absolutePath))
+                append(" HOME=").append(shellQuote(context.filesDir.absolutePath))
+                args.forEach { append(' ').append(shellQuote(it)) }
+            }
+            Log.i("SchlenQemu", "start command=$command")
+            val id = native.nativeOpen(command, outputCallback)
+            if (id >= 0) {
+                ptyId.set(id)
+                true
+            } else false
+        } catch (t: Throwable) {
+            Log.e("SchlenQemu", "open failed", t)
+            false
+        }
+    }
+
+    fun write(bytes: ByteArray) {
+        val id = ptyId.get()
+        if (id >= 0 && bytes.isNotEmpty()) native.nativeWrite(id, bytes)
+    }
+
+    fun resize(columns: Int, rows: Int) {
+        val id = ptyId.get()
+        if (id >= 0) native.nativeResize(id, columns, rows)
+    }
+
+    fun close() {
+        val id = ptyId.getAndSet(-1)
+        if (id >= 0) native.nativeClose(id)
+    }
+
+    fun register(clientToken: String, callback: IRuntimeCallback) {
+        unregister(clientToken)
+        callbacks.add(clientToken to callback)
+    }
+
+    fun unregister(clientToken: String) {
+        callbacks.removeAll { it.first == clientToken }
+    }
+
+    private fun copyAsset(name: String, dest: File): File {
+        if (dest.exists() && dest.length() > 0) return dest
+        context.assets.open(name).use { input ->
+            FileOutputStream(dest).use { output -> input.copyTo(output) }
+        }
+        Log.i("SchlenQemu", "asset ready $name bytes=${dest.length()}")
+        return dest
+    }
+
+    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+}
