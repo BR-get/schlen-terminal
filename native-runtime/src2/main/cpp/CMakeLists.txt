@@ -49,15 +49,17 @@ target_compile_definitions(talloc_static PRIVATE
     TALLOC_BUILD_VERSION_MAJOR=2 TALLOC_BUILD_VERSION_MINOR=4 TALLOC_BUILD_VERSION_RELEASE=3
 )
 
-add_library(libproot SHARED ${PROOT_DIR}/src/cli/proot.c)
-target_link_libraries(libproot proot_core talloc_static ${log-lib})
-target_link_options(libproot PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
-set_target_properties(libproot PROPERTIES OUTPUT_NAME "proot" POSITION_INDEPENDENT_CODE ON)
+add_executable(proot_exe ${PROOT_DIR}/src/cli/proot.c)
+target_link_libraries(proot_exe proot_core talloc_static ${log-lib})
+target_link_options(proot_exe PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384" "-pie")
+set_target_properties(proot_exe PROPERTIES OUTPUT_NAME "proot" POSITION_INDEPENDENT_CODE ON)
+add_dependencies(proot_exe loader_blob)
+add_custom_command(TARGET proot_exe POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_SOURCE_DIR}/../../../../prebuilt/proot/arm64-v8a"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:proot_exe>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../../../prebuilt/proot/arm64-v8a/libproot.so"
+)
 
-# Fallback loader package. The real upstream loader build is tracked in docs/workbuddy2api-plan.md
-# and requires a freestanding link without Android C++ runtime libraries.
-add_library(libproot_loader SHARED ${PROOT_DIR}/src/loader/loader.c)
-target_include_directories(libproot_loader PRIVATE ${PROOT_DIR}/src ${CMAKE_CURRENT_BINARY_DIR})
-target_compile_options(libproot_loader PRIVATE -fPIC -ffreestanding -DARCH_ARM64=1)
-target_link_options(libproot_loader PRIVATE "-nostdlib" "-Wl,-z,noexecstack" "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
-set_target_properties(libproot_loader PROPERTIES OUTPUT_NAME "proot_loader" POSITION_INDEPENDENT_CODE ON)
+# libproot_loader.so is built as a standalone freestanding ELF and stored in prebuilt/proot/arm64-v8a.
+

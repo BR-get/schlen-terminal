@@ -162,6 +162,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - `:plugin-api` / `:plugin-host`：插件接口与宿主 stub。
 - `:shizuku-bridge`：Shizuku 环境与能力模型。
 - `:native-runtime`：PTY JNI、PRoot 构建入口与 native 打包。
+- PRoot loader 闭环已真机验证通过：使用 freestanding ARM64 PRoot loader（入口 `0x2000000000`、16 KB 对齐）与 PIE `libproot.so`，修复 Alpine rootfs 解压器的 symlink/hardlink 支持后，终端成功进入 Alpine root `/ #` shell。
 - `:runtime-api`：双 Runtime 抽象模型、SSH Route Table、ConfigStore、QEMU 命令生成器。
 - `:runtime-qemu`：QEMU 资产解包、命令构建与 PTY 会话管理。
 - `:third_party:vtfx:*`：vendored vtfx 模块。

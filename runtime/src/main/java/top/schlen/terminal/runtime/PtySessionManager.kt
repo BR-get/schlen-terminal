@@ -58,8 +58,10 @@ class PtySessionManager {
         val libDir = nativeLibraryDir ?: return fallback
         val proot = File(libDir, "libproot.so")
         val loader = File(libDir, "libproot_loader.so")
-        Log.i("SchlenPty", "container check proot=${proot.exists()} path=${proot.absolutePath} sh=${File(root, "bin/sh").exists()} loader=${loader.exists()}")
-        if (!proot.exists() || !File(root, "bin/sh").exists()) return fallback
+        val sh = File(root, "bin/sh")
+        val shPresent = sh.exists() || java.nio.file.Files.isSymbolicLink(sh.toPath())
+        Log.i("SchlenPty", "container check proot=${proot.exists()} path=${proot.absolutePath} sh=$shPresent loader=${loader.exists()}")
+        if (!proot.exists() || !shPresent) return fallback
         val loaderEnv = if (loader.exists()) "PROOT_LOADER=${loader.absolutePath} " else ""
         return "$loaderEnv${proot.absolutePath} -r ${File(root).absolutePath} -0 /bin/sh -i"
     }

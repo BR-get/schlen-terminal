@@ -1,6 +1,7 @@
 package top.schlen.terminal.runtime
 
 import android.content.Context
+import android.system.Os
 import android.util.Log
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -20,13 +21,20 @@ class AlpineRootfsManager(private val context: Context) {
     private val version = "3.25.0"
     private val fileName = "alpine-minirootfs-$version-aarch64.tar.gz"
     private val expectedSha256 = "d5b86450b26f7c28fd3a9384615e5b7054d1fb16addcabd8444478598dfb7672"
+    private val rootfsFormatVersion = "$version-symlink-v1"
+    private val marker = File(root, ".rootfs-format")
 
-    fun isInstalled(): Boolean = File(root, "bin/sh").exists()
+    fun isInstalled(): Boolean {
+        val sh = File(root, "bin/sh")
+        val shPresent = sh.exists() || java.nio.file.Files.isSymbolicLink(sh.toPath())
+        return shPresent && marker.exists() && marker.readText().trim() == rootfsFormatVersion
+    }
 
     fun install(alpineBaseUrls: List<String>): Boolean {
         if (isInstalled()) return true
         Log.i("SchlenRootfs", "install start roots=${alpineBaseUrls.size}")
         cache.mkdirs()
+        if (root.exists()) root.deleteRecursively()
         root.mkdirs()
 
         val archive = File(cache, fileName)
@@ -54,8 +62,32 @@ class AlpineRootfsManager(private val context: Context) {
                     val target = File(root, safeName)
                     if (entry.isDirectory) {
                         target.mkdirs()
+                    } else if (entry.isSymbolicLink) {
+                        target.parentFile?.mkdirs()
+                        removeExisting(target)
+                        try {
+                            Os.symlink(entry.linkName, target.absolutePath)
+                        } catch (t: Throwable) {
+                            Log.e("SchlenRootfs", "symlink failed ${entry.name} -> ${entry.linkName}: ${t.message}")
+                        }
+                    } else if (entry.isLink) {
+                        val linkName = entry.linkName.removePrefix("./").replace("\\", "/")
+                        if (linkName.startsWith("../") || linkName.contains("/../")) {
+                            entry = tar.nextTarEntry
+                            continue
+                        }
+                        val source = File(root, linkName)
+                        target.parentFile?.mkdirs()
+                        removeExisting(target)
+                        try {
+                            Os.link(source.absolutePath, target.absolutePath)
+                        } catch (t: Throwable) {
+                            if (source.exists()) source.copyTo(target, overwrite = true)
+                            else Log.e("SchlenRootfs", "hardlink missing ${entry.name} -> $linkName")
+                        }
                     } else {
                         target.parentFile?.mkdirs()
+                        removeExisting(target)
                         FileOutputStream(target).use { output -> tar.copyTo(output) }
                         if (entry.mode and 0b111000 != 0) target.setExecutable(true, false)
                     }
@@ -63,8 +95,15 @@ class AlpineRootfsManager(private val context: Context) {
                 }
             }
         }
+        marker.writeText(rootfsFormatVersion)
         Log.i("SchlenRootfs", "extract done installed=${isInstalled()}")
         return isInstalled()
+    }
+
+    private fun removeExisting(target: File) {
+        if (target.exists() || java.nio.file.Files.isSymbolicLink(target.toPath())) {
+            target.delete()
+        }
     }
 
     private fun downloadFirstValid(urls: List<String>): ByteArray? {
