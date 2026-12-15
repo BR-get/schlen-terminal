@@ -21,16 +21,6 @@ android {
         buildConfig = true
     }
 
-    sourceSets {
-        getByName("main") {
-            jniLibs.srcDir(rootProject.file("prebuilt/qemu"))
-            jniLibs.srcDir(rootProject.file("prebuilt/proot"))
-            assets.srcDir(rootProject.file("prebuilt/qemu/guest"))
-            assets.srcDir(rootProject.file("prebuilt/agent-packages"))
-            assets.srcDir(rootProject.file("prebuilt/alpine-extra"))
-        }
-    }
-
     packaging {
         jniLibs.useLegacyPackaging = true
         resources {
@@ -40,17 +30,14 @@ android {
 }
 
 dependencies {
-    implementation(project(":ipc"))
-    implementation(project(":runtime"))
-    implementation(project(":terminal"))
-    implementation(project(":third_party:vtfx:vtfx-compose"))
-    implementation(project(":third_party:vtfx:vtfx-session"))
-    implementation(project(":third_party:vtfx:vtfx-gate"))
-    implementation(project(":agent-core"))
-    implementation(project(":plugin-api"))
-    implementation(project(":plugin-host"))
-    implementation(project(":shizuku-bridge"))
-    implementation(project(":native-runtime"))
+    implementation("top.schlen.terminal:ipc")
+    implementation("top.schlen.terminal:runtime")
+    implementation("top.schlen.terminal:terminal")
+    implementation("top.schlen.terminal:agent-core")
+    implementation("top.schlen.terminal:plugin-api")
+    implementation("top.schlen.terminal:plugin-host")
+    implementation("top.schlen.terminal:shizuku-bridge")
+    implementation("top.schlen.terminal:native-runtime")
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

@@ -1,0 +1,18 @@
+version = 1
+SPDX-PackageName = "schlen-terminal"
+SPDX-PackageVersion = "0.2.0"
+SPDX-PackageSupplier = "Shundebo"
+SPDX-PackageDownloadLocation = "https://github.com/BR-get/schlen-terminal"
+SPDX-PackageDescribes = "schlen-terminal"
+
+[[annotations]]
+path = ["app/**", "tools/**", "docs/**", "gradle/**", "gradlew", "gradlew.bat", "build.gradle.kts", "settings.gradle.kts", "gradle.properties", ".gitignore", "Schlen_Terminal.md", "README.md", "LICENSE"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Shundebo"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["prebuilt/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Third-party components; see THIRD_PARTY_NOTICES.md and docs/compliance/ASSET_INVENTORY.md"
+SPDX-License-Identifier = "LicenseRef-ThirdParty"

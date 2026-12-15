@@ -20,24 +20,32 @@ dependencyResolutionManagement {
 
 rootProject.name = "SchlenTerminal"
 include(":app")
-include(":ipc")
-include(":runtime")
-include(":core-model")
-include(":credential-store")
-include(":terminal")
-include(":agent-core")
-include(":plugin-api")
-include(":plugin-host")
-include(":shizuku-bridge")
-include(":native-runtime")
-include(":runtime-api")
-include(":runtime-qemu")
-include(":third_party:vtfx:vtfx-core")
-include(":third_party:vtfx:vtfx-input")
-include(":third_party:vtfx:vtfx-gate")
-include(":third_party:vtfx:vtfx-gate-android")
-include(":third_party:vtfx:vtfx-session")
-include(":third_party:vtfx:vtfx-compose")
-include(":third_party:vtfx:vtfx-font")
-include(":third_party:vtfx:vtfx-font-gate")
-include(":third_party:vtfx:vtfx-font-gate-android")
+
+includeBuild("libs/schlen-runtime-api") {
+    dependencySubstitution {
+        substitute(module("top.schlen.terminal:runtime-api")).using(project(":runtime-api"))
+        substitute(module("top.schlen.terminal:ipc")).using(project(":ipc"))
+        substitute(module("top.schlen.terminal:core-model")).using(project(":core-model"))
+    }
+}
+includeBuild("libs/schlen-agent") {
+    dependencySubstitution {
+        substitute(module("top.schlen.terminal:agent-core")).using(project(":agent-core"))
+        substitute(module("top.schlen.terminal:plugin-api")).using(project(":plugin-api"))
+        substitute(module("top.schlen.terminal:plugin-host")).using(project(":plugin-host"))
+        substitute(module("top.schlen.terminal:shizuku-bridge")).using(project(":shizuku-bridge"))
+    }
+}
+includeBuild("libs/schlen-runtime") {
+    dependencySubstitution {
+        substitute(module("top.schlen.terminal:runtime")).using(project(":runtime"))
+        substitute(module("top.schlen.terminal:runtime-qemu")).using(project(":runtime-qemu"))
+        substitute(module("top.schlen.terminal:native-runtime")).using(project(":native-runtime"))
+        substitute(module("top.schlen.terminal:credential-store")).using(project(":credential-store"))
+    }
+}
+includeBuild("libs/schlen-terminal-core") {
+    dependencySubstitution {
+        substitute(module("top.schlen.terminal:terminal")).using(project(":terminal"))
+    }
+}

@@ -1,0 +1,1 @@
+Third-party component licenses are itemized in THIRD_PARTY_NOTICES.md and docs/compliance/AUDIT_MATRIX.md.

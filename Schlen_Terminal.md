@@ -47,7 +47,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - Rootfs 默认保存在 App 私有目录；`/sdcard` 用于用户数据、导入导出和共享。
 - 当前通过 APK 内编译并内置 PRoot 主体与 loader，rootfs、Agent、插件、配置下载或导入；初始 APK 目标小于 0.5 GB。
 - 使用 `nativeLibraryDir` 承载可执行 ELF；Android 17 所有 native ELF 必须 16 KB 页面对齐。
-- PRoot 上游为 GPL-2.0-or-later，当前按本地自用边界推进；未来分发前需重新审查许可义务。
+- PRoot 上游为 GPL-2.0-or-later；公开分发准备已启动，审计与义务清单见 `docs/compliance/` 与 `THIRD_PARTY_NOTICES.md`。
 
 ### 2.4 终端与输入
 
@@ -123,7 +123,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - 镜像策略：默认顺序清华 > 阿里 > 腾讯 > 华为 > 官方；实际设备上清华/阿里失败、官方 CDN/华为/腾讯成功。
 - QEMU 11.1.4 在远程节点用 NDK r27 自编译成功：`qemu-system-aarch64` 35 MB、`qemu-img` 2.2 MB，全部 LOAD 段 16 KB 对齐。
 - QEMU Android 动态库闭包已打包到 `prebuilt/qemu/arm64-v8a/`（15 个 lib*.so，全部 16 KB 对齐，NEEDED/SONAME/RUNPATH 已通过 patchelf 0.19.3 修正）。
-- Alpine AArch64 guest 启动文件位于 `prebuilt/qemu/guest/`：`vmlinuz-virt`、注入 ext4/jbd2/mbcache/crc16 模块的 `initramfs-virt`、`alpine-root.qcow2`。根磁盘已从 768 MB 扩容到 4 GB 虚拟容量并完成 ext4 grow，零填充整理后压缩 qcow2 约 101 MB；`QemuSessionManager` 资产版本为 `17`，当前 debug APK 约 366.8 MB，低于 0.5 GB 目标。
+- Alpine AArch64 guest 启动文件位于 `prebuilt/qemu/guest/`：`vmlinuz-virt`、注入 ext4/jbd2/mbcache/crc16 模块的 `initramfs-virt`、`alpine-root.qcow2`。根磁盘已从 768 MB 扩容到 4 GB 虚拟容量并完成 ext4 grow，零填充整理后压缩 qcow2 约 101 MB；`QemuSessionManager` 资产版本为 `17`。2026-12-15 仓库拆分后，运行时资产已从主仓当前树移到本地暂存目录 `G:\project\schlen-repos\schlen-assets-staging`，待阶段 C 发布到 `schlen-assets` 并接入按需下载；拆分后 debug APK 约 44.85 MB。
 - QEMU 真机验证通过：Alpine 7.3.7-1-virt aarch64 内核、`/dev/ttyAMA0` 自动登录 root shell（`/bin/login -f root`）、9p 共享标签与 `=== SCHLEN READY ===` 自检；修复后的镜像包含 OpenSSH 10.6p2、Python 3.14.11 + pip 26.2.1、zstd 1.6.0、e2fsprogs-extra（resize2fs），通过 `adb forward tcp:22222` 与 App 公钥 SSH 登录 root 成功。为控制 APK 体积，镜像中已移除 `git`、`nodejs`、`npm`、`gcc`、`build-base` 等重型构建工具链。
 - QEMU 应用内实装验证：在应用启动的 4 GB Guest 中把 OpenCode 与 GrokBuild 解压安装到 `/opt/schlen/packages/`，校验和、`install.sh`、`opencode v2.5.1` / `grok 1.0.45` 与提示词层均正常，安装后根分区使用约 675 MB、剩余 3.1 GB。
 - 运行基础模型新增并通过单测：`ConfigProjectionPlanner`（三引擎配置投影与 append-only 提示词层）、`SharedAgentPackageInstaller`（共享包原子安装脚本规划）、`SshRouteTable`/`SshProvisioningPlanner`（端口分配、授权开关、QEMU hostfwd）、`Monitoring`/`LocalResourceSampler`（CPU/内存/磁盘采样与阈值告警，CPU 在 `/proc/stat` 不可读时回退 `/proc/self/stat`）、`Snapshots`（关机态要求、敏感文件脱敏、恢复校验）、`SessionMigrationPlanner`（跨 Runtime 迁移检查与回滚步骤）。
@@ -138,7 +138,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - 引擎启动闭环：AIDL 新增 `launchEngine`，在活动 PRoot 终端发送启动命令并加载 `/root/.schlen/provider.env`；FreeHand 使用 DeepSeek/OpenAI 兼容 CLI 参数，OpenCode/GrokBuild 直接启动。引擎页新增启动按钮，真机验证启动 OpenCode 后进程正常运行；同时新增 `createAgentSession` 与 Agent 会话持久化（`files/runtime/sessions.json`），页面新建会话已验证。
 - QEMU 对齐：`QemuSessionManager.open(instanceId, diskOverride)` 支持按实例复制模板 qcow2 并启动；真机验证新建 QEMU 实例并启动成功；`ConfigProjectionExecutor.applyToQemu` 通过 `schlenctl` 9p 控制通道写入/追加 Guest 配置，真机验证 QEMU OpenCode 投影后 `/root/.config/opencode/AGENTS.md` 含一份 `schlen-runtime-context`。快照页新增删除最近快照入口。
 - QEMU 交互式引擎启动：Guest 镜像资产升级为版本 `17`（约 101 MB），`/etc/inittab` 的 `ttyAMA0` 改为 `/bin/login -f root` 串口自动登录；`launchEngine` 支持向 QEMU 串口 shell 发送命令，并在启动前拉起 `lo` 回环接口（修复 OpenCode 后台服务 `EADDRNOTAVAIL`）。真机验证从引擎页在 QEMU 内启动 OpenCode，Guest 中出现 `/opt/schlen/packages/opencode-2.5.1/payload/bin/opencode` 及其 `serve --service` 进程。
-- PRoot SSH：App 内置 17 个 Alpine openssh 离线 APK（约 6.5 MB，位于 `prebuilt/alpine-extra/openssh`）；`provisionSsh` 优先离线安装 openssh，`SshProvisioningPlanner` 为 PRoot 分配直接监听端口（如 22200）而非固定 22。真机验证离线包写入并生成 `sshd` 可执行文件与配置；启动 sshd 被 Android seccomp 以 `Bad system call` 拦截，PRoot 下 sshd 兼容仍需处理。
+- PRoot SSH：17 个 Alpine openssh 离线 APK（约 6.5 MB）已从主仓当前树移到暂存目录 `G:\project\schlen-repos\schlen-assets-staging\alpine-extra\openssh`，待阶段 C 接入按需下载；`provisionSsh` 优先离线安装 openssh，`SshProvisioningPlanner` 为 PRoot 分配直接监听端口（如 22200）而非固定 22。真机验证离线包写入并生成 `sshd` 可执行文件与配置；启动 sshd 被 Android seccomp 以 `Bad system call` 拦截，PRoot 下 sshd 兼容仍需处理。
 - 共享 FreeHand 通用包 `freehand-0.1.5-aarch64-musl-alpine.tar.zst`（SHA256 `bd410a1f76a272f6e8e57db751800844167c6fa9fb795ebe4edf59df797c43a6`）完成双 Runtime 验证：QEMU Alpine 与 PRoot Alpine 均通过 checksums、pip `--no-index --no-deps` 安装、`/usr/local/bin/freehand --help`、运行时提示词层单次追加；两端以 `openai-chat` + DeepSeek `deepseek-chat` 完成最小对话测试（密钥仅经环境变量/标准输入传入，未写入配置或仓库）。
 - PRoot 启动适配补充：容器命令显式设置 `HOME=/root`、`PATH`、`USER/LOGNAME=root`，rootfs 初始化确保 `/etc/resolv.conf` 存在，避免配置投影落到 Android 路径。
 - `PtySessionManager`、`AlpineRootfsManager`、`RuntimeServiceStub` 的 `HOME=/root`、`PATH` 与 `resolv.conf` 修复已通过 `:runtime:compileDebugKotlin`，并在 `519dbac8` 重打安装 APK 后完成应用内验证：PRoot 会话 `printenv HOME` 输出 `/root`、`which freehand` 输出 `/usr/local/bin/freehand`、`freehand --version` 输出 `freehand 0.1.5`、`/root/.freehand` 包含 `AGENTS.md` / `sessions` / `trace`。
@@ -170,6 +170,20 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - 内置包版本/下载管理、快照细粒度进度与清理策略。
 
 ## 4. 工程模块结构
+
+### 4.1 2026-12-15 仓库拆分后的结构
+
+- 主仓 `BR-get/schlen-terminal`：仅保留 `:app`、文档、构建配置与合规元数据。
+- 本地库以 Git submodule 放在主仓 `libs/`，由 Gradle composite `includeBuild` 聚合：
+  - `libs/schlen-runtime-api`（`BR-get/schlen-runtime-api`）：`:runtime-api`、`:ipc`、`:core-model`。
+  - `libs/schlen-runtime`（`BR-get/schlen-runtime`）：`:runtime`、`:runtime-qemu`、`:native-runtime`、`:credential-store`；内嵌 `third_party/proot`、`third_party/talloc` 子模块，保留 native 库。
+  - `libs/schlen-agent`（`BR-get/schlen-agent`）：`:agent-core`、`:plugin-api`、`:plugin-host`、`:shizuku-bridge`。
+  - `libs/schlen-terminal-core`（`BR-get/schlen-terminal-core`）：`:terminal`；内嵌 `third_party/vtfx` 子模块。
+- 第三方 fork：`BR-get/proot`（`schlen/main` + 上游 `master`/tag）、`BR-get/vtfx`（`schlen/main` + 上游 `main`/tags）、`BR-get/talloc`（`schlen/main`，由 vendored 快照建立）。
+- 主仓当前树不再包含运行时大资产：QEMU guest、共享 Agent 包、openssh 离线包已移到 `G:\project\schlen-repos\schlen-assets-staging`，阶段 C 将发布到 `BR-get/schlen-assets` Releases 并实现 Manifest 按需下载。
+- `BR-get/qemu`、`BR-get/winlator`、`BR-get/winlator-app`、`BR-get/schlen-assets` 尚未创建，分别属于阶段 C/D。
+
+拆分前模块说明（历史记录）：
 
 当前实际模块：
 

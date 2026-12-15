@@ -1,0 +1,16 @@
+[submodule "libs/schlen-runtime-api"]
+	path = libs/schlen-runtime-api
+	url = https://github.com/BR-get/schlen-runtime-api.git
+	branch = main
+[submodule "libs/schlen-agent"]
+	path = libs/schlen-agent
+	url = https://github.com/BR-get/schlen-agent.git
+	branch = main
+[submodule "libs/schlen-runtime"]
+	path = libs/schlen-runtime
+	url = https://github.com/BR-get/schlen-runtime.git
+	branch = main
+[submodule "libs/schlen-terminal-core"]
+	path = libs/schlen-terminal-core
+	url = https://github.com/BR-get/schlen-terminal-core.git
+	branch = main
