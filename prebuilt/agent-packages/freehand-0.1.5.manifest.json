@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "freehand",
+  "version": "0.1.5",
+  "architecture": "aarch64",
+  "libc": "musl",
+  "distroFamily": "alpine",
+  "runtimeTargets": ["PROOT", "QEMU_TCG"],
+  "artifact": "freehand-0.1.5-aarch64-musl-alpine.tar.zst",
+  "sha256": "bd410a1f76a272f6e8e57db751800844167c6fa9fb795ebe4edf59df797c43a6",
+  "source": {
+    "repository": "https://github.com/microsoft/FreeHand.git",
+    "commit": "source-tarball"
+  },
+  "buildCommand": "tools/agent-packages/build_freehand_package.sh",
+  "installStrategy": "wheel-venv-python",
+  "configProjection": "~/.freehand",
+  "promptLayerIds": ["schlen-runtime-context"],
+  "optionalDependencies": ["anthropic (jiter musllinux aarch64 wheel pending)"],
+  "license": "MIT"
+}

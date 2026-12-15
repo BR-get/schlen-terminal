@@ -117,32 +117,34 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - 内嵌 108 风格全键盘、粘滞键/非粘滞、Fn 组合、IME 自动让位与空白区修复。
 - 侧边栏/右栏覆盖面板、终端主题编辑器、Martian Mono、命令输入高亮方案。
 - PRoot 源码与 talloc 已 vendored，NDK 可编译 `libproot.so`、`libproot_loader.so`、`libschlen_pty.so`。
+- PRoot loader 闭环真机验证通过：freestanding ARM64 loader（入口 `0x2000000000`、16 KB 对齐）+ PIE `libproot.so` + symlink/hardlink 感知的 rootfs 解压器，终端可进入 Alpine root `/ #` shell；PRoot 内 `apk update`、`apk add python3 py3-pip zstd` 验证通过。
 - Android 17 16 KB 页面对齐处理；`jniLibs.useLegacyPackaging = true` 让库解压到 `nativeLibraryDir`。
 - Alpine rootfs 下载、SHA256 校验和解压到 App 私有目录已真机成功。
 - 镜像策略：默认顺序清华 > 阿里 > 腾讯 > 华为 > 官方；实际设备上清华/阿里失败、官方 CDN/华为/腾讯成功。
+- QEMU 11.1.4 在远程节点用 NDK r27 自编译成功：`qemu-system-aarch64` 35 MB、`qemu-img` 2.2 MB，全部 LOAD 段 16 KB 对齐。
+- QEMU Android 动态库闭包已打包到 `prebuilt/qemu/arm64-v8a/`（15 个 lib*.so，全部 16 KB 对齐，NEEDED/SONAME/RUNPATH 已通过 patchelf 0.19.3 修正）。
+- Alpine AArch64 guest 启动文件已准备在 `prebuilt/qemu/guest/`：`vmlinuz-virt`、注入 ext4/jbd2/mbcache/crc16 模块的 `initramfs-virt`、`alpine-root.qcow2`（约 29 MB 压缩盘）。
+- QEMU 真机验证通过：Alpine 7.3.7-1-virt aarch64 内核、OpenRC sysinit、`/dev/ttyAMA0` 串口 login、`SDCARD_9P=OK`、DHCP `10.0.2.15`、DNS `1.1.1.1/8.8.8.8` 外网访问、自检 `=== SCHLEN READY ===`；guest 内 `apk` 工具链、Python 3.14.11、Git 2.56.1、Node v26.15.0、npm 12.2.3、GCC 15.2.0 可用；通过 `adb forward tcp:22222` 与管理公钥 SSH 登录 root 成功。
+- 共享 FreeHand 通用包 `freehand-0.1.5-aarch64-musl-alpine.tar.zst`（SHA256 `bd410a1f76a272f6e8e57db751800844167c6fa9fb795ebe4edf59df797c43a6`）完成双 Runtime 验证：QEMU Alpine 与 PRoot Alpine 均通过 checksums、pip `--no-index --no-deps` 安装、`/usr/local/bin/freehand --help`、运行时提示词层单次追加；两端以 `openai-chat` + DeepSeek `deepseek-chat` 完成最小对话测试（密钥仅经环境变量/标准输入传入，未写入配置或仓库）。
+- PRoot 启动适配补充：容器命令显式设置 `HOME=/root`、`PATH`、`USER/LOGNAME=root`，rootfs 初始化确保 `/etc/resolv.conf` 存在，避免配置投影落到 Android 路径。
+- 双引擎模型：`:runtime-api` 已加入 RuntimeType、Capabilities、InstanceSpec、SSH Route Table、ConfigStore、QemuCommandBuilder，并有纯 JVM 测试。
+- `:runtime-qemu` 已实现 `QemuSessionManager`：首次启动复制 kernel/initrd/qcow2 到 App 私有目录，通过 PTY 运行 `libqemu-system-aarch64.so`，使用 TCG/MTTCG、2 vCPU、1.5GB、virtio-blk、virtio-9p、user networking 与 hostfwd。
+- APK 已打包 QEMU 二进制、15 个依赖库和 kernel/initramfs/qcow2 资源，构建体积约 112 MB。
+- 关键修复记录：使用新版 patchelf 0.19.3 重新打包动态库，重编 libfdt，并将 initramfs 补入 ext4 依赖模块。
+- Agent Registry 已记录 Grok Build / OpenCode 固定 commit 与源码构建脚本，以及 Freehand 共享包路径、源码安装和配置路径。
 
 ### 3.2 已写代码但需真机/实现继续验证
 
-- PRoot loader 与 Android seccomp/SIGSYS 兼容；当前尚未成功启动 Alpine shell。
-- PRoot 加载 rootfs 的启动链路已接入 `PtySessionManager`，但真机仍出现 loader/兼容阻塞。
-- QEMU 11.1.4 已在远程节点用 NDK r27 自编译成功：`qemu-system-aarch64` 35 MB、`qemu-img` 2.2 MB，全部 LOAD 段 16 KB 对齐。
-- QEMU Android 动态库闭包已打包到 `prebuilt/qemu/arm64-v8a/`（15 个 lib*.so，全部 16 KB 对齐，NEEDED/SONAME/RUNPATH 已通过 patchelf 修正）。
-- Alpine AArch64 guest 启动文件已准备在 `prebuilt/qemu/guest/`：`vmlinuz-virt`、注入 ext4/jbd2/mbcache/crc16 模块的 `initramfs-virt`、`alpine-root.qcow2`（约 29 MB 压缩盘）。
-- APK 已打包 QEMU 二进制、15 个依赖库和 kernel/initramfs/qcow2 资源，构建体积约 112 MB。
-- 双引擎模型：`:runtime-api` 已加入 RuntimeType、Capabilities、InstanceSpec、SSH Route Table、ConfigStore、QemuCommandBuilder，并有纯 JVM 测试。
-- `:runtime-qemu` 已实现 `QemuSessionManager`：首次启动复制 kernel/initrd/qcow2 到 App 私有目录，通过 PTY 运行 `libqemu-system-aarch64.so`，使用 TCG/MTTCG、2 vCPU、1.5GB、virtio-blk、virtio-9p、user networking 与 hostfwd。
-- QEMU 真机验证已通过到完整 guest 启动：Alpine 7.3.7-1-virt aarch64 内核、OpenRC sysinit、`/dev/ttyAMA0` 串口 login 提示、`SDCARD_9P=OK` 挂载 `/sdcard`、DHCP 获得 `10.0.2.15`，使用 `1.1.1.1/8.8.8.8` DNS 可访问外网，自检输出 `=== SCHLEN READY ===`。
-- Guest 工具链真机验证通过：`apk update`、`apk add python3 git nodejs npm build-base` 成功；Python 3.14.11、Git 2.56.1、Node v26.15.0、npm 12.2.3、GCC 15.2.0 可用。
-- Guest SSH 真机验证通过：sshd 正常启动，通过 `adb forward tcp:22222 tcp:22222` 与 App 管理公钥登录 `root@127.0.0.1:22222` 成功，返回 Alpine 3.25.0 / 7.3.7-1-virt aarch64 内核信息。
-- 关键修复记录：使用新版 patchelf 0.19.3 重新打包动态库，重编 libfdt，并将 initramfs 补入 ext4 依赖模块。
-- Agent Registry 已记录 Grok Build / OpenCode 源码构建策略与 Freehand 已确认仓库、源码安装和配置路径。
+- `tools/agent-packages/build_opencode_package.sh`（OpenCode `2.5.1`，固定 commit `216c0dd3…`，Bun 1.4.4，`linux-arm64-musl` 目标）与 `tools/agent-packages/build_grokbuild_package.sh`（Grok Build `1.0.45`，固定 commit `2bdd1d6a…`，Rust 1.94.0，`aarch64-unknown-linux-musl` 目标）已写完并通过 `bash -n`；尚未在远程节点实际产出包，也未在 PRoot/QEMU 验证。
+- `PtySessionManager`、`AlpineRootfsManager`、`RuntimeServiceStub` 的 `HOME=/root`、`PATH` 与 `resolv.conf` 修复已通过 `:runtime:compileDebugKotlin`，待重新打包 APK 后在真机应用内确认。
+- `prebuilt/agent-packages/` 的 FreeHand 产物还需接入 App 安装器与内置包选择逻辑。
+- `:runtime-api` 双引擎模型与纯 JVM 测试、`:runtime-qemu` 资产解包/PTY 会话管理仍在持续补齐管理能力。
 
 ### 3.3 尚未实现
 
-- 真正稳定的 PRoot loader 与 Alpine 容器。
-- QEMU 编译产物、guest kernel/initrd/disk、serial console 接入。
 - 统一 Runtime Manager、真实实例创建向导与多实例生命周期。
-- Agent 源码编译脚本、配置投影实际文件同步、迁移执行器。
+- OpenCode / GrokBuild 通用包实际源码构建与双 Runtime 验证。
+- ConfigStore 实际文件同步、Agent 会话迁移执行器。
 - WorkBuddy2API-Hub fork 与 prompt hook 代码。
 - 插件动态加载宿主、真实 Shizuku SDK 调用。
 - 所有实例 SSH 服务与统一路由执行层。
@@ -253,9 +255,9 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 
 ## 9. 待确认事项
 
-1. Freehand 在 PRoot 与 QEMU AArch64 中的源码安装、登录流程和沙箱边界验证。
-2. QEMU Guest 内源码编译 GrokBuild、OpenCode、Freehand，并接入 Provider/Model 切换。
-3. PRoot loader 与 Android 17 seccomp 兼容的最终实现路径。
-4. 多实例 SSH 服务在 PRoot/QEMU 内的安装与端口映射细节。
-5. QEMU 与 PRoot 共享 `/sdcard` 时的权限和并发写入风险控制细节。
-6. QEMU 编译产物、依赖库许可证清单及本地自用边界记录。
+1. OpenCode / GrokBuild 通用包在远程构建节点的实际编译与双 Runtime 验证。
+2. Freehand 其他 Provider 登录流程（ChatGPT / Anthropic / Copilot）和沙箱边界验证。
+3. 多实例 SSH 服务在 PRoot/QEMU 内的安装与端口映射细节。
+4. QEMU 与 PRoot 共享 `/sdcard` 时的权限和并发写入风险控制细节。
+5. QEMU 编译产物、依赖库许可证清单及本地自用边界记录。
+6. ConfigStore 实际投影到 App 内各实例、以及跨 Runtime 迁移的落地细节。

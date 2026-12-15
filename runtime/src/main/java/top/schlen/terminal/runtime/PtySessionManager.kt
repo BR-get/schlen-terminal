@@ -63,7 +63,8 @@ class PtySessionManager {
         Log.i("SchlenPty", "container check proot=${proot.exists()} path=${proot.absolutePath} sh=$shPresent loader=${loader.exists()}")
         if (!proot.exists() || !shPresent) return fallback
         val loaderEnv = if (loader.exists()) "PROOT_LOADER=${loader.absolutePath} " else ""
-        return "$loaderEnv${proot.absolutePath} -r ${File(root).absolutePath} -0 /bin/sh -i"
+        val env = "HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin USER=root LOGNAME=root "
+        return "$env$loaderEnv${proot.absolutePath} -r ${File(root).absolutePath} -0 /bin/sh -i"
     }
 
     fun write(bytes: ByteArray) {

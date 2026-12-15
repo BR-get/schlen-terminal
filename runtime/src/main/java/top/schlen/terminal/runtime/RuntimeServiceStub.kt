@@ -12,7 +12,10 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
 
     init {
         pty.nativeLibraryDir = application.applicationInfo.nativeLibraryDir
-        pty.rootfsPath = if (rootfs.isInstalled()) rootfs.path() else null
+        if (rootfs.isInstalled()) {
+            rootfs.ensureRuntimeConfig()
+            pty.rootfsPath = rootfs.path()
+        }
     }
 
     override fun getProtocolVersion(): ProtocolVersion = buildProtocolVersion()
@@ -42,6 +45,7 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
     override fun startInstance(instanceId: String?): OperationHandle {
         val installed = rootfs.install(MirrorRegistry.defaultOrder.map { it.alpineBaseUrl })
         if (installed) {
+            rootfs.ensureRuntimeConfig()
             pty.rootfsPath = rootfs.path()
         }
         return stubOperation()
@@ -52,7 +56,10 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
     override fun openSession(request: OpenSessionRequest?): OperationHandle {
         qemuActive = false
         val installed = rootfs.install(MirrorRegistry.defaultOrder.map { it.alpineBaseUrl })
-        if (installed) pty.rootfsPath = rootfs.path()
+        if (installed) {
+            rootfs.ensureRuntimeConfig()
+            pty.rootfsPath = rootfs.path()
+        }
         pty.open()
         return stubOperation()
     }

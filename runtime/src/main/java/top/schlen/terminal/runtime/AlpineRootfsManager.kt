@@ -96,8 +96,18 @@ class AlpineRootfsManager(private val context: Context) {
             }
         }
         marker.writeText(rootfsFormatVersion)
+        ensureRuntimeConfig()
         Log.i("SchlenRootfs", "extract done installed=${isInstalled()}")
         return isInstalled()
+    }
+
+    fun ensureRuntimeConfig() {
+        if (!root.exists()) return
+        val resolv = File(root, "etc/resolv.conf")
+        resolv.parentFile?.mkdirs()
+        if (!resolv.exists() || resolv.readText().isBlank()) {
+            resolv.writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+        }
     }
 
     private fun removeExisting(target: File) {

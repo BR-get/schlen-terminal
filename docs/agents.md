@@ -71,10 +71,17 @@ Design skeleton using verified upstream configuration facts.
 - Confirmed constraint: `Grok` may not appear in the WorkBuddy system prompt; rewrite it to `assit` before upstream forwarding. System prompt rewriting is default-on; user prompt rewriting is default-off and enabled per instance.
 - See `docs/workbuddy2api-plan.md`.
 
+## Verified engine source facts (2026-12-15)
+
+- Freehand `0.1.5` shared package built and verified in both PRoot Alpine and QEMU Alpine; DeepSeek `deepseek-chat` via `openai-chat` returned `OK` in both runtimes.
+- OpenCode CLI `2.5.1` is now maintained under `https://github.com/anomalyco/opencode` (`sst/opencode` redirects there), default branch `dev`, Bun `1.4.4`; upstream build supports `linux-arm64-musl` target via `packages/cli/script/build.ts`.
+- OpenCode global prompt file: `~/.config/opencode/AGENTS.md`.
+- Grok Build `1.0.45` (`https://github.com/xai-org/grok-build`) is Rust/Apache-2.0 with Rust `1.94.0`; `.cargo/config.toml` already defines `aarch64-unknown-linux-musl`; binary crate `xai-grok-pager-bin` outputs `xai-grok-pager`.
+- Grok Build global home rules: `$GROK_HOME/rules/*.md` (default `~/.grok/rules/`), always scanned.
+
 ## Open issues
 
-- Verify building Grok Build from source in Alpine PRoot and QEMU AArch64.
-- Verify building OpenCode from source in Alpine PRoot and QEMU AArch64.
-- Verify Freehand source install in Alpine PRoot and QEMU AArch64.
+- Build and validate OpenCode and Grok Build shared packages on the remote builder, then verify both in PRoot Alpine and QEMU Alpine.
+- Verify remaining Freehand provider login flows and sandbox boundaries.
 - Define migration manifest and credential reference format.
 - Define per-engine hot-switch capability matrix after device testing.

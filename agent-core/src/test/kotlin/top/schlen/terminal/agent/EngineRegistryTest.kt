@@ -16,7 +16,7 @@ class EngineRegistryTest {
         val freehand = EngineRegistryDefaults.freehand
         assertFalse(freehand.name.isBlank())
         assertTrue(freehand.source.repository == "https://github.com/microsoft/FreeHand")
-        assertTrue(freehand.source.buildScript?.contains("github.com/microsoft/FreeHand") == true)
+        assertTrue(freehand.source.buildScript == "tools/agent-packages/build_freehand_package.sh")
     }
 
     @Test
