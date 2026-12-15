@@ -129,6 +129,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - `:runtime-qemu` 已实现 `QemuSessionManager`：首次启动复制 kernel/initrd/qcow2 到 App 私有目录，通过 PTY 运行 `libqemu-system-aarch64.so`，使用 TCG/MTTCG、2 vCPU、1.5GB、virtio-blk、virtio-9p、user networking 与 hostfwd。
 - QEMU 真机验证已通过到完整 guest 启动：Alpine 7.3.7-1-virt aarch64 内核、OpenRC sysinit、`/dev/ttyAMA0` 串口 login 提示、`SDCARD_9P=OK` 挂载 `/sdcard`、DHCP 获得 `10.0.2.15`，使用 `1.1.1.1/8.8.8.8` DNS 可访问外网，自检输出 `=== SCHLEN READY ===`。
 - Guest 工具链真机验证通过：`apk update`、`apk add python3 git nodejs npm build-base` 成功；Python 3.14.11、Git 2.56.1、Node v26.15.0、npm 12.2.3、GCC 15.2.0 可用。
+- Guest SSH 真机验证通过：sshd 正常启动，通过 `adb forward tcp:22222 tcp:22222` 与 App 管理公钥登录 `root@127.0.0.1:22222` 成功，返回 Alpine 3.25.0 / 7.3.7-1-virt aarch64 内核信息。
 - 关键修复记录：使用新版 patchelf 0.19.3 重新打包动态库，重编 libfdt，并将 initramfs 补入 ext4 依赖模块。
 - Agent Registry 已记录 Grok Build / OpenCode 源码构建策略与 Freehand 已确认仓库、源码安装和配置路径。
 
@@ -246,7 +247,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 ## 9. 待确认事项
 
 1. Freehand 在 PRoot 与 QEMU AArch64 中的源码安装、登录流程和沙箱边界验证。
-2. QEMU 正常 OpenRC 启动、串口 login、9p `/sdcard` 挂载与 user networking 端到端验证。
+2. QEMU Guest 内源码编译 GrokBuild、OpenCode、Freehand，并接入 Provider/Model 切换。
 3. PRoot loader 与 Android 17 seccomp 兼容的最终实现路径。
 4. 多实例 SSH 服务在 PRoot/QEMU 内的安装与端口映射细节。
 5. QEMU 与 PRoot 共享 `/sdcard` 时的权限和并发写入风险控制细节。

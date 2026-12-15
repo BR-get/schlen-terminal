@@ -133,9 +133,10 @@ class QemuSessionManager(private val context: Context) {
     private fun File.readTextOrNull(): String? = if (exists()) readText() else null
 
     companion object {
-        private const val ASSET_VERSION = "13"
+        private const val ASSET_VERSION = "14"
     }
 }
+
 
 
 
