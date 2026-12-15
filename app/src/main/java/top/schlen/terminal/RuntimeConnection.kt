@@ -212,6 +212,15 @@ class RuntimeConnection private constructor(private val context: Context) {
     fun createAgentSession(name: String, engineId: String, instanceId: String): OperationHandle? =
         runCatching { service?.createAgentSession(name, engineId, instanceId) }.getOrNull()
 
+    fun ensureAssetGroup(groupId: String): OperationHandle? =
+        runCatching { service?.ensureAssetGroup(groupId) }.getOrNull()
+
+    fun refreshAssetManifest(): OperationHandle? =
+        runCatching { service?.refreshAssetManifest() }.getOrNull()
+
+    fun clearAssetCache(groupId: String): OperationHandle? =
+        runCatching { service?.clearAssetCache(groupId) }.getOrNull()
+
     fun deleteSnapshot(snapshotId: String): OperationHandle? =
         runCatching { service?.deleteSnapshot(snapshotId) }.getOrNull()
 

@@ -167,7 +167,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - PRoot sshd 在 Android seccomp 下的兼容实现或替代 SSH 服务端。
 - WorkBuddy2API-Hub fork 与 prompt hook 代码。
 - 插件动态加载宿主、真实 Shizuku SDK 调用（可借鉴 `docs/operit-notes.md` 的授权/安装向导模式）。
-- 内置包版本/下载管理、快照细粒度进度与清理策略。
+- 资产下载管理首版已实现，仍需真机网络环境下验证断点续传、失败回滚与 UI 进度展示；快照细粒度进度与清理策略仍待完善喵。
 
 ## 4. 工程模块结构
 
@@ -185,7 +185,11 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
   - `BR-get/qemu`：基于 `qemu/qemu` `v11.1.4`，默认分支 `schlen/main`，保留上游分支与 tags。
   - `BR-get/winlator`：基于 `brunodev85/winlator` `v11.3.0`，默认分支 `schlen/main`，上游 `main` 与 `v11.3.0` tag 保留；`app` 子模块指向 `BR-get/winlator-app` 的 `schlen/main`。
   - `BR-get/winlator-app`：基于 `v11.3.0` 锁定的 App 提交 `a030f552`，默认分支 `schlen/main`。
-- `BR-get/schlen-assets` 尚未创建，属于阶段 C。
+- `BR-get/schlen-assets` 已创建并发布 `assets-v1` Release：assetSetVersion `2026.12.15-assets.1`，包含 4 个资产组 / 29 个运行时 artifact（QEMU guest、guest-extras、Agent 共享包、openssh 离线包），Release 同时附带 `MANIFEST.json`、schema、`THIRD_PARTY_NOTICES.md` 与 `LICENSES/`；29 个 artifact 的大小与 SHA256 已与 GitHub Release 核对通过喵。
+- 阶段 C App 侧资产体系首版已接入：
+  - `AssetStore` 支持 Manifest 解析/缓存/远程刷新、`.part` 断点续传（HTTP Range）、SHA256 校验、缓存清理与可选 HTTPS 镜像前缀。
+  - `SharedPackageManager`、`QemuSessionManager`、`provisionSsh` 已改为从 `agent-packages`、`qemu-guest`、`openssh-offline` 资产组按需下载，不再从 APK assets 读取运行时大资产。
+  - AIDL 新增 `ensureAssetGroup`、`refreshAssetManifest`、`clearAssetCache`，概览 JSON 增加 `assets` 状态；App 新增“资产”页显示 Manifest 版本、组/文件进度、校验错误、许可证与来源链接喵。
 - `BR-get/schlen-terminal` 远端 `main` 已推送；已从历史提交移除超过 GitHub 100 MB 限制的 `prebuilt/qemu/guest/alpine-root.qcow2`，原始完整历史保留在本地分支 `backup/full-history` 与备份 bundle `G:\project\schlen-repos\schlen-terminal-full-history.bundle`。
 
 拆分前模块说明（历史记录）：

@@ -283,6 +283,21 @@ class MainActivity : ComponentActivity() {
                             }
                         }.onFailure { actionText = "无法打开权限设置：${it.message}" }
                     },
+                    onEnsureAssetGroup = { group ->
+                        val handle = runtime.ensureAssetGroup(group)
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "资产组 $group 下载已提交：$pendingOperationId"
+                    },
+                    onRefreshAssetManifest = {
+                        val handle = runtime.refreshAssetManifest()
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "刷新资产清单已提交：$pendingOperationId"
+                    },
+                    onClearAssetCache = { group ->
+                        val handle = runtime.clearAssetCache(group)
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "清理资产缓存 $group 已提交：$pendingOperationId"
+                    },
                 )
             }
         }
@@ -299,6 +314,7 @@ private val pages = listOf(
     PageDef("模型", "Provider、模型切换与 WorkBuddy 网关"),
     PageDef("插件", "能力授权、安装与启停"),
     PageDef("快照", "实例级与全局配置快照"),
+    PageDef("资产", "运行时资产与按需下载"),
     PageDef("权限", "文件、Shizuku 与特殊目录能力"),
     PageDef("设置", "本地自用与内测相关设置"),
 )
@@ -342,6 +358,9 @@ private fun SchlenApp(
     onDeleteLatestSnapshot: () -> Unit,
     onCreateQemuInstance: () -> Unit,
     onRequestStoragePermission: () -> Unit,
+    onEnsureAssetGroup: (String) -> Unit,
+    onRefreshAssetManifest: () -> Unit,
+    onClearAssetCache: (String) -> Unit,
 ) {
     var selected by remember { mutableStateOf(pages[1]) }
     Box(Modifier.fillMaxSize().background(SchlenColors.Night)) {
@@ -386,6 +405,7 @@ private fun SchlenApp(
                     onInstallPackageToQemu, onStartLatestInstance, onStartDefaultInstance,
                     onSaveCredential, onConfigureProvider, onLaunchEngine, onCreateSession, onDeleteLatestSnapshot,
                     onCreateQemuInstance, onRequestStoragePermission,
+                    onEnsureAssetGroup, onRefreshAssetManifest, onClearAssetCache,
                 )
                 CommandBar(commandInput, onCommandInput, onSendCommand)
             }
@@ -469,6 +489,9 @@ private fun PageBody(
     onDeleteLatestSnapshot: () -> Unit,
     onCreateQemuInstance: () -> Unit,
     onRequestStoragePermission: () -> Unit,
+    onEnsureAssetGroup: (String) -> Unit,
+    onRefreshAssetManifest: () -> Unit,
+    onClearAssetCache: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(top = 10.dp)) {
         Text(page.title, style = MaterialTheme.typography.headlineSmall, color = SchlenColors.Text)
@@ -603,6 +626,21 @@ private fun PageBody(
                         Text("凭据经 Android Keystore AES-GCM 加密，环境文件只写入 rootfs /root/.schlen/provider.env（0600）。", color = SchlenColors.TextMuted)
                         Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
                     }
+                    "资产" -> {
+                        Text("运行时资产（版本化 Manifest 按需下载，APK 仅保留 native 库）", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ActionChip("下载全部资产组", { onEnsureAssetGroup("all") })
+                            ActionChip("下载 QEMU Guest（内核/initramfs/rootfs）") { onEnsureAssetGroup("qemu-guest") }
+                            ActionChip("下载 QEMU Guest Extras") { onEnsureAssetGroup("qemu-guest-extras") }
+                            ActionChip("下载 Agent 共享包") { onEnsureAssetGroup("agent-packages") }
+                            ActionChip("下载 OpenSSH 离线包") { onEnsureAssetGroup("openssh-offline") }
+                            ActionChip("刷新远程 Manifest", onRefreshAssetManifest)
+                            ActionChip("清理全部下载缓存") { onClearAssetCache("all") }
+                            ActionChip("刷新状态", onRefresh)
+                        }
+                        Text("缓存位置：应用私有 files/asset-store；下载使用 .part 断点续传，校验 SHA256；失败时保留 .part 供重试。", color = SchlenColors.TextMuted)
+                        Text(summarizeAssets(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
+                    }
                     else -> {
                         Text("真实 PTY · NDK PRoot/QEMU · 共享包与配置基础模型已接入。", color = SchlenColors.Text)
                         Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
@@ -701,6 +739,35 @@ private fun summarizeOverview(json: String): String {
         sb.append(" · 操作：${root.optInt("operations")} 个")
         sb.toString()
     }.getOrDefault(json)
+}
+
+private fun summarizeAssets(json: String): String {
+    if (json.isBlank()) return "资产：暂无状态"
+    return runCatching {
+        val root = JSONObject(json)
+        val assets = root.optJSONObject("assets") ?: return@runCatching "资产：暂无状态"
+        val sb = StringBuilder()
+        sb.appendLine(
+            "Manifest ${assets.optString("assetSetVersion")} · release ${assets.optString("releaseTag")} · 来源 ${assets.optString("manifestOrigin")} · 通知 ${assets.optString("licenseNotice")}",
+        )
+        val groups = assets.optJSONArray("groups") ?: JSONArray()
+        for (i in 0 until groups.length()) {
+            val group = groups.getJSONObject(i)
+            sb.appendLine(
+                "[${group.optString("id")}] ${group.optString("version")} · ${group.optString("state")} · ${group.optInt("verifiedArtifacts")}/${group.optInt("totalArtifacts")} · ${group.optLong("verifiedBytes")}/${group.optLong("totalBytes")} bytes",
+            )
+            val artifacts = group.optJSONArray("artifacts") ?: JSONArray()
+            for (j in 0 until artifacts.length()) {
+                val artifact = artifacts.getJSONObject(j)
+                sb.appendLine(
+                    "  - ${artifact.optString("fileName")} · ${artifact.optString("state")} ${artifact.optInt("percent")}% (${artifact.optLong("downloadedBytes")}/${artifact.optLong("sizeBytes")}) · ${artifact.optString("license")} · ${artifact.optString("sourceUrl")}",
+                )
+                val error = artifact.optString("error")
+                if (error.isNotBlank()) sb.appendLine("    错误：$error")
+            }
+        }
+        sb.toString()
+    }.getOrDefault("资产：状态解析失败")
 }
 
 @Composable
