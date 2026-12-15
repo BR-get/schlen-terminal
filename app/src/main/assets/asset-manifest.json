@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "assetSetVersion": "2026.12.16-assets.2",
-  "releaseTag": "assets-v2",
-  "createdAt": "2026-12-16T00:00:00Z",
-  "baseUrl": "https://github.com/BR-get/schlen-assets/releases/download/assets-v2/",
+  "assetSetVersion": "2026.12.16-assets.3",
+  "releaseTag": "assets-v3",
+  "createdAt": "2026-12-16T01:00:00Z",
+  "baseUrl": "https://github.com/BR-get/schlen-assets/releases/download/assets-v3/",
   "licenseNotice": "THIRD_PARTY_NOTICES.md",
   "mirrorPrefixes": [],
   "groups": [
@@ -13,7 +13,7 @@
       "runtimeTargets": [
         "QEMU_TCG"
       ],
-      "version": "2026.12.16-assets.2",
+      "version": "2026.12.16-assets.3",
       "description": "Alpine AArch64 QEMU TCG guest kernel, initramfs and 4 GB root disk",
       "artifacts": [
         {
@@ -76,7 +76,7 @@
       "runtimeTargets": [
         "QEMU_TCG"
       ],
-      "version": "2026.12.16-assets.2",
+      "version": "2026.12.16-assets.3",
       "description": "Optional Alpine minirootfs and modloop images for guest maintenance",
       "artifacts": [
         {
@@ -114,7 +114,7 @@
         "PROOT",
         "QEMU_TCG"
       ],
-      "version": "2026.12.16-assets.2",
+      "version": "2026.12.16-assets.3",
       "description": "Shared aarch64 musl Alpine Agent packages (FreeHand, OpenCode, Grok Build)",
       "artifacts": [
         {
@@ -520,6 +520,96 @@
           "licenseFile": "THIRD_PARTY_NOTICES.md",
           "sourceUrl": "https://github.com/BR-get/winlator",
           "installPath": "winlator/env_vars.json",
+          "description": "Box64 environment metadata used by Winlator",
+          "dependencies": []
+        }
+      ]
+    },
+    {
+      "id": "winlator-runtime-st",
+      "engine": "winlator",
+      "runtimeTargets": [
+        "WINDOWS",
+        "ANDROID_ARM64"
+      ],
+      "version": "winlator-11.3.0-st-box64-0.4.4",
+      "description": "ST-embedded Winlator Console Windows Runtime assets with ELF interpreter rewritten to top.schlen.terminal data path",
+      "artifacts": [
+        {
+          "id": "rootfs-st.tzst",
+          "fileName": "rootfs-st.tzst",
+          "url": "https://github.com/BR-get/schlen-assets/releases/download/assets-v3/rootfs-st.tzst",
+          "sha256": "456008efe4f8e0b3807c0c70fcbda350e2e80eaa942e189ab93fb49d10e9b175",
+          "sizeBytes": 78449986,
+          "license": "Multiple (see THIRD_PARTY_NOTICES.md)",
+          "licenseFile": "THIRD_PARTY_NOTICES.md",
+          "sourceUrl": "https://github.com/BR-get/winlator",
+          "installPath": "rootfs/rootfs.tzst",
+          "description": "Winlator 11.3.0 glibc AArch64 RootFS with ELF interpreter rewritten for top.schlen.terminal",
+          "dependencies": []
+        },
+        {
+          "id": "box64-0.4.4-st.tzst",
+          "fileName": "box64-0.4.4-st.tzst",
+          "url": "https://github.com/BR-get/schlen-assets/releases/download/assets-v3/box64-0.4.4-st.tzst",
+          "sha256": "032561c2c063a4b161554559ce622441a39293ae21bbaea389c09c45810832d1",
+          "sizeBytes": 4553699,
+          "license": "MIT",
+          "licenseFile": "THIRD_PARTY_NOTICES.md",
+          "sourceUrl": "https://github.com/ptitSeb/box64",
+          "installPath": "rootfs/box64-0.4.4.tzst",
+          "description": "Box64 0.4.4 binary with ELF interpreter rewritten for top.schlen.terminal",
+          "dependencies": []
+        },
+        {
+          "id": "container_pattern.tzst",
+          "fileName": "container_pattern.tzst",
+          "url": "https://github.com/BR-get/schlen-assets/releases/download/assets-v3/container_pattern.tzst",
+          "sha256": "8ae3a4fee33e86da26826395650bb07c6f49ce94629ea4b9442bc633b6b8ca33",
+          "sizeBytes": 7399363,
+          "license": "LGPL-2.1-or-later",
+          "licenseFile": "THIRD_PARTY_NOTICES.md",
+          "sourceUrl": "https://github.com/BR-get/winlator-app",
+          "installPath": "rootfs/container_pattern.tzst",
+          "description": "Base Wine prefix template",
+          "dependencies": []
+        },
+        {
+          "id": "common_dlls.json",
+          "fileName": "common_dlls.json",
+          "url": "https://github.com/BR-get/schlen-assets/releases/download/assets-v3/common_dlls.json",
+          "sha256": "0aca152f418db3bdeae5171d283b5cfa8e903d1c8ccf6cea8b44b03a104b80de",
+          "sizeBytes": 21049,
+          "license": "LGPL-2.1-or-later",
+          "licenseFile": "THIRD_PARTY_NOTICES.md",
+          "sourceUrl": "https://github.com/BR-get/winlator-app",
+          "installPath": "rootfs/common_dlls.json",
+          "description": "Wine DLL list copied into prefix system32/syswow64",
+          "dependencies": []
+        },
+        {
+          "id": "default.box64rc",
+          "fileName": "default.box64rc",
+          "url": "https://github.com/BR-get/schlen-assets/releases/download/assets-v3/default.box64rc",
+          "sha256": "77fec02b3c8f4bf03420647491e0e21187310ec6ddbc035306d887e79bce2d51",
+          "sizeBytes": 2664,
+          "license": "MIT",
+          "licenseFile": "THIRD_PARTY_NOTICES.md",
+          "sourceUrl": "https://github.com/ptitSeb/box64",
+          "installPath": "rootfs/default.box64rc",
+          "description": "Default Box64 configuration",
+          "dependencies": []
+        },
+        {
+          "id": "env_vars.json",
+          "fileName": "env_vars.json",
+          "url": "https://github.com/BR-get/schlen-assets/releases/download/assets-v3/env_vars.json",
+          "sha256": "0da519c92f2ffe7570288013e67e1d81424ac041460719747798d31f557e838e",
+          "sizeBytes": 1127,
+          "license": "LGPL-2.1-or-later",
+          "licenseFile": "THIRD_PARTY_NOTICES.md",
+          "sourceUrl": "https://github.com/BR-get/winlator",
+          "installPath": "rootfs/env_vars.json",
           "description": "Box64 environment metadata used by Winlator",
           "dependencies": []
         }

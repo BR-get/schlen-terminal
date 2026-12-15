@@ -9,6 +9,9 @@ android {
 
     defaultConfig {
         ndkVersion = "27.0.12077973"
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
         applicationId = "top.schlen.terminal"
         minSdk = 29
         targetSdk = 37

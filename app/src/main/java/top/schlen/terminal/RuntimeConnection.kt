@@ -221,6 +221,12 @@ class RuntimeConnection private constructor(private val context: Context) {
     fun clearAssetCache(groupId: String): OperationHandle? =
         runCatching { service?.clearAssetCache(groupId) }.getOrNull()
 
+    fun prepareWindowsRuntime(): OperationHandle? =
+        runCatching { service?.prepareWindowsRuntime() }.getOrNull()
+
+    fun openWindowsConsole(guestExecutable: String): OperationHandle? =
+        runCatching { service?.openWindowsConsole(guestExecutable) }.getOrNull()
+
     fun deleteSnapshot(snapshotId: String): OperationHandle? =
         runCatching { service?.deleteSnapshot(snapshotId) }.getOrNull()
 

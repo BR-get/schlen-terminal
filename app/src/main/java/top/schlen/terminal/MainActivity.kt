@@ -298,6 +298,16 @@ class MainActivity : ComponentActivity() {
                         pendingOperationId = handle?.operationId ?: ""
                         actionText = "清理资产缓存 $group 已提交：$pendingOperationId"
                     },
+                    onPrepareWindowsRuntime = {
+                        val handle = runtime.prepareWindowsRuntime()
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "Windows Runtime 准备已提交：$pendingOperationId"
+                    },
+                    onOpenWindowsConsole = { command ->
+                        val handle = runtime.openWindowsConsole(command)
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "Windows CMD 启动已提交：$pendingOperationId"
+                    },
                 )
             }
         }
@@ -314,6 +324,7 @@ private val pages = listOf(
     PageDef("模型", "Provider、模型切换与 WorkBuddy 网关"),
     PageDef("插件", "能力授权、安装与启停"),
     PageDef("快照", "实例级与全局配置快照"),
+    PageDef("Windows", "Winlator Console 运行时（Wine + Box64）"),
     PageDef("资产", "运行时资产与按需下载"),
     PageDef("权限", "文件、Shizuku 与特殊目录能力"),
     PageDef("设置", "本地自用与内测相关设置"),
@@ -361,6 +372,8 @@ private fun SchlenApp(
     onEnsureAssetGroup: (String) -> Unit,
     onRefreshAssetManifest: () -> Unit,
     onClearAssetCache: (String) -> Unit,
+    onPrepareWindowsRuntime: () -> Unit,
+    onOpenWindowsConsole: (String) -> Unit,
 ) {
     var selected by remember { mutableStateOf(pages[1]) }
     Box(Modifier.fillMaxSize().background(SchlenColors.Night)) {
@@ -406,6 +419,7 @@ private fun SchlenApp(
                     onSaveCredential, onConfigureProvider, onLaunchEngine, onCreateSession, onDeleteLatestSnapshot,
                     onCreateQemuInstance, onRequestStoragePermission,
                     onEnsureAssetGroup, onRefreshAssetManifest, onClearAssetCache,
+                    onPrepareWindowsRuntime, onOpenWindowsConsole,
                 )
                 CommandBar(commandInput, onCommandInput, onSendCommand)
             }
@@ -492,6 +506,8 @@ private fun PageBody(
     onEnsureAssetGroup: (String) -> Unit,
     onRefreshAssetManifest: () -> Unit,
     onClearAssetCache: (String) -> Unit,
+    onPrepareWindowsRuntime: () -> Unit,
+    onOpenWindowsConsole: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(top = 10.dp)) {
         Text(page.title, style = MaterialTheme.typography.headlineSmall, color = SchlenColors.Text)
@@ -626,6 +642,20 @@ private fun PageBody(
                         Text("凭据经 Android Keystore AES-GCM 加密，环境文件只写入 rootfs /root/.schlen/provider.env（0600）。", color = SchlenColors.TextMuted)
                         Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
                     }
+                    "Windows" -> {
+                        Text("Windows Runtime（LGPL Winlator Console 模块，Wine 10.10 + Box64 + glibc RootFS）", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ActionChip("下载 Winlator ST 资产组（assets-v3）") { onEnsureAssetGroup("winlator-runtime-st") }
+                            ActionChip("准备 Windows Runtime（提取 RootFS/创建 Wine Prefix）", onPrepareWindowsRuntime)
+                            ActionChip("启动交互式 CMD（PTY）") { onOpenWindowsConsole("wine cmd") }
+                            ActionChip("启动 32-bit CMD（WoW64）") { onOpenWindowsConsole("wine C:\\windows\\syswow64\\cmd.exe") }
+                            ActionChip("运行 wine --version") { onOpenWindowsConsole("wine --version") }
+                            ActionChip("停止当前会话", onStopSession)
+                            ActionChip("刷新状态", onRefresh)
+                        }
+                        Text("启动后切换到“终端”页即可交互输入 CMD 命令；CMD 输出经 ST PTY 进入终端喵。", color = SchlenColors.TextMuted)
+                        Text(summarizeWindows(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
+                    }
                     "资产" -> {
                         Text("运行时资产（版本化 Manifest 按需下载，APK 仅保留 native 库）", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -740,6 +770,35 @@ private fun summarizeOverview(json: String): String {
         sb.append(" · 操作：${root.optInt("operations")} 个")
         sb.toString()
     }.getOrDefault(json)
+}
+
+private fun summarizeWindows(json: String): String {
+    if (json.isBlank()) return "Windows Runtime：暂无状态"
+    return runCatching {
+        val root = JSONObject(json)
+        val sb = StringBuilder()
+        val windows = root.optJSONObject("windowsRuntime")
+        if (windows != null) {
+            sb.appendLine("Winlator Runtime prepared=${windows.optBoolean("prepared")} · assetDir=${windows.optString("assetDir")}")
+            val containers = windows.optJSONArray("containers") ?: JSONArray()
+            sb.append("Containers (${containers.length()}):")
+            for (i in 0 until containers.length()) {
+                val c = containers.getJSONObject(i)
+                sb.append("\n- #${c.optInt("id")} ${c.optString("name")}")
+            }
+            sb.appendLine()
+            val err = windows.optString("error")
+            if (err.isNotBlank()) sb.appendLine("error: $err")
+        }
+        val groups = root.optJSONObject("assets")?.optJSONArray("groups") ?: JSONArray()
+        for (i in 0 until groups.length()) {
+            val g = groups.getJSONObject(i)
+            if (g.optString("id") == "winlator-runtime-st") {
+                sb.appendLine("asset group winlator-runtime-st: ${g.optString("state")} ${g.optInt("verifiedArtifacts")}/${g.optInt("totalArtifacts")} ${g.optLong("verifiedBytes")}/${g.optLong("totalBytes")} bytes")
+            }
+        }
+        sb.toString()
+    }.getOrDefault("Windows Runtime：状态解析失败")
 }
 
 private fun summarizeAssets(json: String): String {
