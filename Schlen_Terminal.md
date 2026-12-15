@@ -121,7 +121,10 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 
 - PRoot loader 与 Android seccomp/SIGSYS 兼容；当前尚未成功启动 Alpine shell。
 - PRoot 加载 rootfs 的启动链路已接入 `PtySessionManager`，但真机仍出现 loader/兼容阻塞。
-- QEMU 11.1.4 已在远程节点用 NDK r27 自编译成功：`qemu-system-aarch64` 35 MB、`qemu-img` 2.2 MB，全部 LOAD 段 16 KB 对齐；产物保存于 `build/downloads/qemu-built/`，尚未接入 APK 与 guest 启动验证。
+- QEMU 11.1.4 已在远程节点用 NDK r27 自编译成功：`qemu-system-aarch64` 35 MB、`qemu-img` 2.2 MB，全部 LOAD 段 16 KB 对齐。
+- QEMU Android 动态库闭包已打包到 `prebuilt/qemu/arm64-v8a/`（15 个 lib*.so，全部 16 KB 对齐，NEEDED/SONAME/RUNPATH 已通过 patchelf 修正）。
+- Alpine AArch64 guest 启动文件已准备在 `prebuilt/qemu/guest/`：`vmlinuz-virt`、`initramfs-virt`、`modloop-virt`、`alpine-root.qcow2`（压缩后约 29 MB，含 virtio/ext4 模块）。
+- 尚未接入 APK 打包、`:runtime-qemu` 启动器和真机 guest 启动验证。
 - 双引擎模型：`:runtime-api` 已加入 RuntimeType、Capabilities、InstanceSpec、SSH Route Table、ConfigStore、QemuCommandBuilder，并有纯 JVM 测试。
 - Agent Registry 已记录 Grok Build / OpenCode 源码构建策略与 Freehand 已确认仓库、源码安装和配置路径。
 
