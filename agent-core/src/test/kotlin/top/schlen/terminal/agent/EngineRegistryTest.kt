@@ -12,10 +12,11 @@ class EngineRegistryTest {
     }
 
     @Test
-    fun freehandIsRegisteredWithoutInventingRepository() {
+    fun freehandUsesConfirmedRepositoryAndSourceInstall() {
         val freehand = EngineRegistryDefaults.freehand
         assertFalse(freehand.name.isBlank())
-        assertTrue(freehand.source.repository == null)
+        assertTrue(freehand.source.repository == "https://github.com/microsoft/FreeHand")
+        assertTrue(freehand.source.buildScript?.contains("github.com/microsoft/FreeHand") == true)
     }
 
     @Test

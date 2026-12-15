@@ -57,7 +57,18 @@ object EngineRegistryDefaults {
         id = "freehand",
         name = "Freehand",
         runtimeSupport = EngineRuntimeSupport(true, true),
-        source = EngineSourceSpec(),
+        source = EngineSourceSpec(
+            repository = "https://github.com/microsoft/FreeHand",
+            commit = null,
+            buildScript = "pip install --no-cache-dir git+https://github.com/microsoft/FreeHand",
+            dependencyScript = "python3 -m pip install --upgrade pip uv",
+            artifactPath = "/usr/local/bin/freehand",
+        ),
+        configPaths = listOf(
+            "~/.freehand/config.json",
+            "~/.freehand/auth.json",
+            "~/.freehand/AGENTS.md",
+        ),
         restartRequiredOnProviderChange = true,
     )
 }

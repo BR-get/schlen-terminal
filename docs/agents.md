@@ -8,8 +8,24 @@ Design skeleton using verified upstream configuration facts.
 
 - Grok Build TUI
 - OpenCode CLI
+- Freehand (`https://github.com/microsoft/FreeHand`)
 - User open shell
 - DeepSeek Harness is excluded from first release.
+
+## Freehand facts
+
+- Repository: `https://github.com/microsoft/FreeHand`
+- License: MIT
+- Language: Python 3.10+; package `freehand-ai` on PyPI.
+- Source install: `pip install --no-cache-dir git+https://github.com/microsoft/FreeHand`.
+- Config and sessions live under `~/.freehand/` or `$FREEHAND_HOME`:
+  - `config.json`
+  - `auth.json` (mode 0600; credentials)
+  - `AGENTS.md`
+  - `sessions/`
+  - `workspaces/`
+- Security: Freehand has no sandbox and runs model commands with the instance user's permissions. Run it inside a PRoot or QEMU instance boundary, with explicit trust for project folders.
+- Provider fields in `config.json` include `provider`, `model`, `api_base`, `api_key_env`, `auth`, `gateway`, and `mcp_servers`.
 
 ## Engine Registry
 
@@ -57,7 +73,8 @@ Design skeleton using verified upstream configuration facts.
 
 ## Open issues
 
-- Verify Grok Build ARM64 binary behavior in Alpine PRoot.
-- Verify OpenCode standalone binary on musl.
+- Verify building Grok Build from source in Alpine PRoot and QEMU AArch64.
+- Verify building OpenCode from source in Alpine PRoot and QEMU AArch64.
+- Verify Freehand source install in Alpine PRoot and QEMU AArch64.
 - Define migration manifest and credential reference format.
 - Define per-engine hot-switch capability matrix after device testing.

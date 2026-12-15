@@ -58,7 +58,9 @@ AIDL DTOs, Room entities and UI screens must expose runtime type and capabilitie
 
 - GrokBuild and OpenCode must be compiled from source in the first release.
 - Avoid assumptions about prebuilt musl/glibc compatibility.
-- Freehand is in the Engine Registry adaptation scope; repository and build commands remain to be confirmed.
+- Freehand is confirmed as `https://github.com/microsoft/FreeHand` (MIT, Python 3.10+, `freehand-ai`).
+- Freehand installs from source via `pip install --no-cache-dir git+https://github.com/microsoft/FreeHand`.
+- Freehand has no sandbox; it must run inside a PRoot or QEMU instance boundary, and its `~/.freehand/auth.json` credentials need protection in snapshots.
 - Engine records must include source reference, commit/tag, build script, dependencies, artifact path and runtime compatibility.
 
 ## SSH and instance networking
