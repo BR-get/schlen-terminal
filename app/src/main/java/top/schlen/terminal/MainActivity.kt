@@ -50,6 +50,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.google.vtfx.compose.Terminal
 import com.google.vtfx.compose.TerminalColors
 import com.google.vtfx.compose.rememberTerminalState
@@ -67,6 +69,7 @@ class MainActivity : ComponentActivity() {
     private var overviewText by mutableStateOf("{}")
     private var actionText by mutableStateOf("")
     private var pendingOperationId by mutableStateOf("")
+    private var providerKeyInput by mutableStateOf("")
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean = when (keyCode) {
         KeyEvent.KEYCODE_VOLUME_UP -> { leftSidebar = !leftSidebar; true }
@@ -108,6 +111,8 @@ class MainActivity : ComponentActivity() {
                     commandInput = commandInput,
                     overviewText = overviewText,
                     actionText = actionText,
+                    providerKeyInput = providerKeyInput,
+                    onProviderKeyChange = { providerKeyInput = it },
                     onCommandInput = { commandInput = it },
                     onSendCommand = {
                         if (commandInput.isNotEmpty()) {
@@ -126,9 +131,12 @@ class MainActivity : ComponentActivity() {
                         actionText = "安装 $pkg 已提交：${pendingOperationId}"
                     },
                     onApplyProjection = { agent ->
-                        val handle = runtime.applyConfigProjection("default", agent)
+                        val activeId = runCatching {
+                            JSONObject(overviewText).optString("activeInstanceId", "default")
+                        }.getOrDefault("default")
+                        val handle = runtime.applyConfigProjection(activeId, agent)
                         pendingOperationId = handle?.operationId ?: ""
-                        actionText = "配置投影 $agent 已提交：${pendingOperationId}"
+                        actionText = "配置投影 $agent -> $activeId 已提交：${pendingOperationId}"
                     },
                     onProvisionSsh = { runtimeType ->
                         val instanceId = if (runtimeType == "QEMU_TCG") "qemu-default" else "default"
@@ -211,6 +219,51 @@ class MainActivity : ComponentActivity() {
                         pendingOperationId = handle?.operationId ?: ""
                         actionText = "启动默认 PRoot 已提交：${pendingOperationId}"
                     },
+                    onSaveCredential = { provider ->
+                        if (providerKeyInput.isBlank()) {
+                            actionText = "API Key 为空"
+                        } else {
+                            val handle = runtime.submitCredential(provider, "api_key", providerKeyInput)
+                            providerKeyInput = ""
+                            pendingOperationId = handle?.operationId ?: ""
+                            actionText = "保存 $provider 凭据已提交：${pendingOperationId}"
+                        }
+                    },
+                    onConfigureProvider = { engine, provider ->
+                        val handle = runtime.configureProviderEnv("", engine, provider)
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "配置 $provider 环境已提交：${pendingOperationId}"
+                    },
+                    onLaunchEngine = { engine, provider ->
+                        val handle = runtime.launchEngine("", engine, provider)
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "启动 $engine 已提交：${pendingOperationId}"
+                    },
+                    onCreateSession = {
+                        val handle = runtime.createAgentSession("OpenCode ${System.currentTimeMillis() % 10000}", "opencode", "")
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "新建会话已提交：${pendingOperationId}"
+                    },
+                    onDeleteLatestSnapshot = {
+                        val snapshotId = runCatching {
+                            val snapshots = JSONObject(overviewText).optJSONArray("snapshots")
+                            if (snapshots != null && snapshots.length() > 0) {
+                                snapshots.getJSONObject(snapshots.length() - 1).optString("id")
+                            } else ""
+                        }.getOrDefault("")
+                        if (snapshotId.isBlank()) {
+                            actionText = "没有可删除的快照"
+                        } else {
+                            val handle = runtime.deleteSnapshot(snapshotId)
+                            pendingOperationId = handle?.operationId ?: ""
+                            actionText = "删除快照 $snapshotId 已提交：${pendingOperationId}"
+                        }
+                    },
+                    onCreateQemuInstance = {
+                        val handle = runtime.createInstance("QEMU ${System.currentTimeMillis() % 10000}", "Alpine", "qemu-tcg-alpine")
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "新建 QEMU 实例已提交：${pendingOperationId}"
+                    },
                 )
             }
         }
@@ -244,6 +297,8 @@ private fun SchlenApp(
     commandInput: String,
     overviewText: String,
     actionText: String,
+    providerKeyInput: String,
+    onProviderKeyChange: (String) -> Unit,
     onCommandInput: (String) -> Unit,
     onSendCommand: () -> Unit,
     onToggleLeft: () -> Unit,
@@ -261,6 +316,12 @@ private fun SchlenApp(
     onInstallPackageToQemu: (String) -> Unit,
     onStartLatestInstance: () -> Unit,
     onStartDefaultInstance: () -> Unit,
+    onSaveCredential: (String) -> Unit,
+    onConfigureProvider: (String, String) -> Unit,
+    onLaunchEngine: (String, String) -> Unit,
+    onCreateSession: () -> Unit,
+    onDeleteLatestSnapshot: () -> Unit,
+    onCreateQemuInstance: () -> Unit,
 ) {
     var selected by remember { mutableStateOf(pages[1]) }
     Box(Modifier.fillMaxSize().background(SchlenColors.Night)) {
@@ -298,11 +359,13 @@ private fun SchlenApp(
                 RuntimeStatus(connectionState, snapshot, onRefresh)
                 PageBody(
                     selected, connectionState, snapshot, terminalHost, theme,
-                    overviewText, actionText,
+                    overviewText, actionText, providerKeyInput, onProviderKeyChange,
                     onRefresh, onStartQemu, onStopSession,
                     onInstallPackage, onApplyProjection, onProvisionSsh,
                     onCreateInstance, onCreateSnapshot, onRestoreLatestSnapshot, onMigrateSession,
                     onInstallPackageToQemu, onStartLatestInstance, onStartDefaultInstance,
+                    onSaveCredential, onConfigureProvider, onLaunchEngine, onCreateSession, onDeleteLatestSnapshot,
+                    onCreateQemuInstance,
                 )
                 CommandBar(commandInput, onCommandInput, onSendCommand)
             }
@@ -364,6 +427,8 @@ private fun PageBody(
     theme: TerminalThemeSettings,
     overviewText: String,
     actionText: String,
+    providerKeyInput: String,
+    onProviderKeyChange: (String) -> Unit,
     onRefresh: () -> Unit,
     onStartQemu: () -> Unit,
     onStopSession: () -> Unit,
@@ -377,6 +442,12 @@ private fun PageBody(
     onInstallPackageToQemu: (String) -> Unit,
     onStartLatestInstance: () -> Unit,
     onStartDefaultInstance: () -> Unit,
+    onSaveCredential: (String) -> Unit,
+    onConfigureProvider: (String, String) -> Unit,
+    onLaunchEngine: (String, String) -> Unit,
+    onCreateSession: () -> Unit,
+    onDeleteLatestSnapshot: () -> Unit,
+    onCreateQemuInstance: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(top = 10.dp)) {
         Text(page.title, style = MaterialTheme.typography.headlineSmall, color = SchlenColors.Text)
@@ -441,7 +512,8 @@ private fun PageBody(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             ActionChip("刷新", onRefresh)
                             ActionChip("新建 PRoot 实例", onCreateInstance)
-                            ActionChip("启动最新 PRoot 实例", onStartLatestInstance)
+                            ActionChip("新建 QEMU 实例", onCreateQemuInstance)
+                            ActionChip("启动最新实例", onStartLatestInstance)
                             ActionChip("启动默认 PRoot", onStartDefaultInstance)
                             ActionChip("启动 QEMU", onStartQemu)
                             ActionChip("停止当前会话", onStopSession)
@@ -458,8 +530,11 @@ private fun PageBody(
                             ActionChip("安装 GrokBuild (PRoot)") { onInstallPackage("grok-build") }
                             ActionChip("安装 OpenCode (QEMU)") { onInstallPackageToQemu("opencode") }
                             ActionChip("安装 GrokBuild (QEMU)") { onInstallPackageToQemu("grok-build") }
+                            ActionChip("启动 Freehand (DeepSeek)") { onLaunchEngine("freehand", "deepseek") }
+                            ActionChip("启动 OpenCode") { onLaunchEngine("opencode", "deepseek") }
+                            ActionChip("启动 GrokBuild") { onLaunchEngine("grok-build", "deepseek") }
                         }
-                        Text("QEMU 安装需先启动 QEMU，并经 9p 控制通道执行。", color = SchlenColors.TextMuted)
+                        Text("QEMU 安装需先启动 QEMU，并经 9p 控制通道执行；引擎启动发送到当前 PRoot 终端。", color = SchlenColors.TextMuted)
                         Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
                     }
                     "Agent 会话" -> {
@@ -468,6 +543,7 @@ private fun PageBody(
                             ActionChip("投影 Freehand") { onApplyProjection("freehand") }
                             ActionChip("投影 OpenCode") { onApplyProjection("opencode") }
                             ActionChip("投影 GrokBuild") { onApplyProjection("grok-build") }
+                            ActionChip("新建 OpenCode 会话", onCreateSession)
                         }
                         ActionChip("迁移 OpenCode 会话到最新 PRoot 实例", onMigrateSession)
                         Text("PRoot↔PRoot 通过归档/备份/回滚执行；QEMU 侧通过 9p 控制通道传输。", color = SchlenColors.TextMuted)
@@ -479,8 +555,29 @@ private fun PageBody(
                             ActionChip("停止当前会话", onStopSession)
                             ActionChip("创建 QEMU 根盘快照", onCreateSnapshot)
                             ActionChip("恢复最近快照", onRestoreLatestSnapshot)
+                            ActionChip("删除最近快照", onDeleteLatestSnapshot)
                             ActionChip("刷新", onRefresh)
                         }
+                        Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
+                    }
+                    "模型" -> {
+                        Text("Provider 与 Keystore 凭据（密钥仅通过 Keystore 加密保存）", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
+                        BasicTextField(
+                            value = providerKeyInput,
+                            onValueChange = onProviderKeyChange,
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            textStyle = TextStyle(color = SchlenColors.Text, fontSize = 14.sp),
+                            modifier = Modifier.fillMaxWidth().background(SchlenColors.PanelSoft).padding(10.dp),
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ActionChip("保存 DeepSeek Key") { onSaveCredential("deepseek") }
+                            ActionChip("保存 OpenAI Key") { onSaveCredential("openai") }
+                            ActionChip("保存 Anthropic Key") { onSaveCredential("anthropic") }
+                            ActionChip("配置 DeepSeek 到当前实例") { onConfigureProvider("freehand", "deepseek") }
+                            ActionChip("配置 OpenAI 到当前实例") { onConfigureProvider("openai", "openai") }
+                        }
+                        Text("凭据经 Android Keystore AES-GCM 加密，环境文件只写入 rootfs /root/.schlen/provider.env（0600）。", color = SchlenColors.TextMuted)
                         Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
                     }
                     else -> {
@@ -559,6 +656,24 @@ private fun summarizeOverview(json: String): String {
         for (i in 0 until snapshots.length()) {
             val snap = snapshots.getJSONObject(i)
             sb.append(" [${snap.optString("id")}/${snap.optString("scope")}]")
+        }
+        val credentials = root.optJSONArray("credentials") ?: JSONArray()
+        if (credentials.length() > 0) {
+            sb.append("\n凭据：")
+            for (i in 0 until credentials.length()) {
+                val c = credentials.getJSONObject(i)
+                if (i > 0) sb.append(", ")
+                sb.append("${c.optString("label")}(${c.optString("maskedHint")})")
+            }
+        }
+        val sessions = root.optJSONArray("sessions") ?: JSONArray()
+        if (sessions.length() > 0) {
+            sb.append("\n会话：")
+            for (i in 0 until sessions.length()) {
+                val s = sessions.getJSONObject(i)
+                if (i > 0) sb.append(", ")
+                sb.append("${s.optString("name")}@${s.optString("instanceId")}")
+            }
         }
         sb.append(" · 操作：${root.optInt("operations")} 个")
         sb.toString()

@@ -105,10 +105,17 @@ Design skeleton using verified upstream configuration facts.
 - PRoot SSH route/config writes `authorized_keys` and `sshd_config`; snapshot manager now uses temp+rename atomic writes and restore UI verified.
 - Operit Shizuku study added to `docs/operit-notes.md` and `ShizukuBridgePolicy` enforces master switch/trusted UID/per-capability grants.
 
+## Latest app wiring (device verified)
+
+- Keystore AES-GCM credential storage + Model page provider key save; `provider.env` (0600) injection into PRoot/QEMU verified without logging secret.
+- Engine launch closed loop verified: OpenCode launched from Engine page into active PRoot terminal; Agent session create/persist verified.
+- QEMU per-instance rootfs (template qcow2 copy) start verified; QEMU config projection via `schlenctl` verified (`AGENTS.md` append-once).
+- Snapshot delete UI added; snapshot create/restore already verified.
+
 ## Open issues
 
-- Add `openssh` to the default PRoot rootfs (or install on demand) and start/verify actual PRoot sshd; add QEMU rootfs config projection and QEMU per-instance rootfs provisioning.
-- WorkBuddy2API-Hub prompt hooks, plugin host, and real Shizuku SDK bridge remain.
+- `/sdcard` 9p sharing still hits Android scoped-storage EACCES in guest; PRoot sshd auto-install/start needs real-network rootfs verification.
+- Provider file format mapping per engine, WorkBuddy2API-Hub prompt hooks, plugin host, and real Shizuku SDK bridge remain.
 - Verify remaining Freehand provider login flows and sandbox boundaries.
 - Define migration manifest and credential reference format.
 - Define per-engine hot-switch capability matrix after device testing.

@@ -10,8 +10,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import top.schlen.terminal.ipc.IRuntimeCallback
 import top.schlen.terminal.ipc.IRuntimeService
+import android.os.ParcelFileDescriptor
 import top.schlen.terminal.ipc.CreateInstanceRequest
 import top.schlen.terminal.ipc.CreateSnapshotRequest
+import top.schlen.terminal.ipc.CredentialRefDto
+import top.schlen.terminal.ipc.CredentialSubmitRequest
 import top.schlen.terminal.ipc.InputBatch
 import top.schlen.terminal.ipc.InstanceDto
 import top.schlen.terminal.ipc.OperationDto
@@ -174,6 +177,40 @@ class RuntimeConnection private constructor(private val context: Context) {
 
     fun migrateSession(sessionId: String, targetInstanceId: String, preference: String = "AUTO"): OperationHandle? =
         runCatching { service?.migrateSession(sessionId, targetInstanceId, preference) }.getOrNull()
+
+    fun submitCredential(label: String, kind: String, plaintext: String): OperationHandle? {
+        val file = java.io.File(context.cacheDir, "credential-submit.tmp")
+        return runCatching {
+            file.writeText(plaintext)
+            file.setReadable(true, true)
+            file.setWritable(true, true)
+            val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            try {
+                service?.submitCredential(CredentialSubmitRequest(label, kind, pfd, 0L))
+            } finally {
+                runCatching { pfd.close() }
+                runCatching { file.delete() }
+            }
+        }.getOrNull()
+    }
+
+    fun listCredentialRefs(): List<CredentialRefDto> =
+        runCatching { service?.listCredentialRefs(null)?.items ?: emptyList() }.getOrDefault(emptyList())
+
+    fun deleteCredentialRef(refId: String): OperationResult? =
+        runCatching { service?.deleteCredentialRef(refId) }.getOrNull()
+
+    fun configureProviderEnv(instanceId: String, engineId: String, provider: String): OperationHandle? =
+        runCatching { service?.configureProviderEnv(instanceId, engineId, provider) }.getOrNull()
+
+    fun launchEngine(instanceId: String, engineId: String, provider: String): OperationHandle? =
+        runCatching { service?.launchEngine(instanceId, engineId, provider) }.getOrNull()
+
+    fun createAgentSession(name: String, engineId: String, instanceId: String): OperationHandle? =
+        runCatching { service?.createAgentSession(name, engineId, instanceId) }.getOrNull()
+
+    fun deleteSnapshot(snapshotId: String): OperationHandle? =
+        runCatching { service?.deleteSnapshot(snapshotId) }.getOrNull()
 
     fun operationText(operationId: String?): String {
         if (operationId.isNullOrBlank()) return ""

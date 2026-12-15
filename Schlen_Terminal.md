@@ -131,6 +131,9 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - QEMU 控制通道与运行时安装：QEMU 增加第二路 9p `schlenctl`（`files/qemu-share`），Guest 启动脚本挂载 `/mnt/schlenctl` 并运行命令监听守护进程；`QemuGuestControl` 通过命令文件/输出文件/退出码文件执行 Guest 命令。镜像资产升级为版本 `16`（约 102 MB，4 GB 根盘，含 `py3-pip` 与监听脚本），App 页面“安装 OpenCode (QEMU)”已真机验证成功，Guest 内 `opencode v2.5.1` 与 `/opt/schlen/packages/.markers/opencode.installed` 正常；FreeHand 在 QEMU 内所需 `py3-pip` 已就绪。
 - 按实例 rootfs 与会话迁移：`AlpineRootfsManager` 支持 `instanceId`，新 PRoot 实例可安装/启动独立 rootfs（已真机验证从缓存 minirootfs 创建并启动）；`SessionMigrationExecutor` 通过 tar 归档 + 目标备份 + 失败回滚执行 PRoot↔PRoot 与 QEMU 9p 传输，AIDL `migrateSession` 与 Agent 会话页面按钮已接入，真机验证 default→新实例 FULL_MIGRATION 成功并写入迁移记录。
 - PRoot SSH 与快照完善：`SshRouteManager` 持久化路由到 `files/runtime/ssh_routes.json`，PRoot 配置写入 `/root/.ssh/authorized_keys` 与 `/etc/ssh/sshd_config` 并检查 sshd 是否存在；`SnapshotManager` 使用临时文件 + rename 原子写入、恢复前校验哈希并支持进度回调；快照页“恢复最近快照”已真机验证（`restored 1 files`）。切换 PRoot 实例时会关闭仍在运行的 QEMU 会话。
+- Keystore 凭据与 Provider 注入：新增 `AndroidKeystoreCredentialStore`（AndroidKeyStore AES-256-GCM，密文文件 + metadata.json，`maskedHint` 仅显示末 4 位）；App“模型”页支持保存 DeepSeek/OpenAI/Anthropic Key 并配置到当前实例。真机验证保存后得到 `****5678` 与加密 `.bin`，配置后在 PRoot rootfs 生成权限 `0600` 的 `/root/.schlen/provider.env`（`DEEPSEEK_API_KEY`）且不打印明文。
+- 引擎启动闭环：AIDL 新增 `launchEngine`，在活动 PRoot 终端发送启动命令并加载 `/root/.schlen/provider.env`；FreeHand 使用 DeepSeek/OpenAI 兼容 CLI 参数，OpenCode/GrokBuild 直接启动。引擎页新增启动按钮，真机验证启动 OpenCode 后进程正常运行；同时新增 `createAgentSession` 与 Agent 会话持久化（`files/runtime/sessions.json`），页面新建会话已验证。
+- QEMU 对齐：`QemuSessionManager.open(instanceId, diskOverride)` 支持按实例复制模板 qcow2 并启动；真机验证新建 QEMU 实例并启动成功；`ConfigProjectionExecutor.applyToQemu` 通过 `schlenctl` 9p 控制通道写入/追加 Guest 配置，真机验证 QEMU OpenCode 投影后 `/root/.config/opencode/AGENTS.md` 含一份 `schlen-runtime-context`。PRoot `provisionSsh` 在缺少 sshd 时会尝试 `apk add openssh` 后再配置/启动；快照页新增删除最近快照入口。
 - 共享 FreeHand 通用包 `freehand-0.1.5-aarch64-musl-alpine.tar.zst`（SHA256 `bd410a1f76a272f6e8e57db751800844167c6fa9fb795ebe4edf59df797c43a6`）完成双 Runtime 验证：QEMU Alpine 与 PRoot Alpine 均通过 checksums、pip `--no-index --no-deps` 安装、`/usr/local/bin/freehand --help`、运行时提示词层单次追加；两端以 `openai-chat` + DeepSeek `deepseek-chat` 完成最小对话测试（密钥仅经环境变量/标准输入传入，未写入配置或仓库）。
 - PRoot 启动适配补充：容器命令显式设置 `HOME=/root`、`PATH`、`USER/LOGNAME=root`，rootfs 初始化确保 `/etc/resolv.conf` 存在，避免配置投影落到 Android 路径。
 - `PtySessionManager`、`AlpineRootfsManager`、`RuntimeServiceStub` 的 `HOME=/root`、`PATH` 与 `resolv.conf` 修复已通过 `:runtime:compileDebugKotlin`，并在 `519dbac8` 重打安装 APK 后完成应用内验证：PRoot 会话 `printenv HOME` 输出 `/root`、`which freehand` 输出 `/usr/local/bin/freehand`、`freehand --version` 输出 `freehand 0.1.5`、`/root/.freehand` 包含 `AGENTS.md` / `sessions` / `trace`。
@@ -148,8 +151,9 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - 引擎构建脚本已补齐环境兼容：OpenCode 将 Bun 目录加入 `PATH` 以通过 postinstall；GrokBuild 自动生成 `sqlite-vec.c` 的 musl 兼容编译包装器、自动交叉编译 musl ripgrep 15.0.0，并导出 `GROK_TOOLS_BUNDLE_RG_PATH` / `GROK_SHELL_BUNDLE_RG_PATH`。
 - 共享包安装已对 PRoot 与 QEMU Guest 均走通 App 页面与 AIDL；QEMU 侧经 9p 控制通道执行。
 - `ConfigProjectionExecutor` 已支持 PRoot 真实文件写入；QEMU rootfs 投影仍待经 Guest 控制通道执行；QEMU 新实例的独立 rootfs 创建仍待实现。
-- PRoot SSH 配置与密钥写入已接线，默认 PRoot rootfs 内尚未安装 `openssh` 二进制，因此实际启动 sshd 前需补 `apk add openssh` 或预置。
-- 快照恢复已有 UI 与原子文件替换；快照进度细粒度阶段展示与配置快照选择入口还可继续补充。
+- PRoot SSH 配置、密钥写入与缺包时自动 `apk add openssh` 已实现，真实启动 sshd 仍需在有可用网络/预置 openssh 的 rootfs 上复验。
+- QEMU `/sdcard` 9p 共享仍受 Android scoped storage 权限限制（Guest 访问 `/mnt/sdcard` 文件可能 EACCES），需要后续改走应用可访问目录或授权方案。
+- 快照删除入口与恢复 UI 已有；配置快照选择与细粒度进度展示还可继续补充；Provider 目前通过 `provider.env` 注入，各引擎专属配置文件格式映射仍待逐一完善。
 
 ### 3.3 尚未实现
 

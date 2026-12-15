@@ -54,6 +54,56 @@ class ConfigProjectionExecutor {
         return written
     }
 
+    fun applyToQemu(
+        control: QemuGuestControl,
+        instanceId: String,
+        agentId: String,
+        distribution: String = "Alpine",
+    ): List<String> {
+        val context = RuntimePromptContext(
+            instanceId = instanceId,
+            runtimeType = RuntimeType.QEMU_TCG,
+            distribution = distribution,
+            architecture = Architecture.AARCH64,
+        )
+        val plan = AgentConfigProjectionPlanner.plan(agentId, context)
+        val share = control.shareDir
+        val script = StringBuilder("#!/bin/sh\nset -e\nexport HOME=/root\n")
+        val tempFiles = mutableListOf<File>()
+        plan.directories.forEach { dir ->
+            script.append("mkdir -p '/root/${dir.removePrefix("/root/")}'\n")
+        }
+        plan.files.forEachIndexed { idx, file ->
+            val name = ".schlen-proj-$agentId-$idx.tmp"
+            val shareFile = File(share, name).apply { writeText(file.content) }
+            shareFile.setReadable(true, false)
+            tempFiles += shareFile
+            val target = "/root/${file.relativePath.removePrefix("~/")}"
+            script.append("if [ ! -f '$target' ]; then cp '/mnt/schlenctl/$name' '$target'; fi\n")
+        }
+        plan.promptLayers.forEachIndexed { idx, layer ->
+            val name = ".schlen-layer-$agentId-$idx.tmp"
+            val target = "/root/${layer.relativePath.removePrefix("~/")}"
+            val content = if (layer.appendToExisting) layer.content.trimEnd() + "\n"
+            else "<!-- ${layer.marker} -->\n" + layer.content.trimEnd() + "\n"
+            val shareFile = File(share, name).apply { writeText(content) }
+            shareFile.setReadable(true, false)
+            tempFiles += shareFile
+            if (layer.appendToExisting) {
+                script.append("if ! grep -q '${layer.marker}' '$target' 2>/dev/null; then printf '\\n<!-- ${layer.marker} -->\\n' >> '$target'; cat '/mnt/schlenctl/$name' >> '$target'; fi\n")
+            } else {
+                script.append("cp '/mnt/schlenctl/$name' '$target'\n")
+            }
+        }
+        script.append("echo PROJECTION_OK\n")
+        return try {
+            control.run(script.toString(), 60_000L).getOrThrow()
+            plan.promptLayers.map { "/root/${it.relativePath.removePrefix("~/")}" }
+        } finally {
+            tempFiles.forEach { runCatching { it.delete() } }
+        }
+    }
+
     private fun resolveHomeFile(home: File, relativePath: String): File {
         val rel = relativePath.removePrefix("~/")
         return File(home, rel)

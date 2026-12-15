@@ -41,7 +41,7 @@ class QemuSessionManager(private val context: Context) {
         }
     }
 
-    fun open(): Boolean {
+    fun open(instanceId: String = "qemu-default", diskOverride: File? = null): Boolean {
         close()
         val libDir = File(context.applicationInfo.nativeLibraryDir)
         val qemu = File(libDir, "libqemu-system-aarch64.so")
@@ -58,10 +58,21 @@ class QemuSessionManager(private val context: Context) {
             }
             val kernel = copyAsset("vmlinuz-virt", File(images, "vmlinuz-virt"))
             val initrd = copyAsset("initramfs-virt", File(images, "initramfs-virt"))
-            val disk = copyAsset("alpine-root.qcow2", File(images, "alpine-root.qcow2"))
+            val templateDisk = copyAsset("alpine-root.qcow2", File(images, "alpine-root.qcow2"))
             if (marker.readTextOrNull()?.trim() != ASSET_VERSION) marker.writeText(ASSET_VERSION)
+            val disk = if (diskOverride == null || diskOverride.absolutePath == templateDisk.absolutePath) {
+                templateDisk
+            } else {
+                diskOverride.parentFile?.mkdirs()
+                if (!diskOverride.exists() || diskOverride.length() == 0L) {
+                    templateDisk.inputStream().use { input ->
+                        FileOutputStream(diskOverride).use { output -> input.copyTo(output) }
+                    }
+                }
+                diskOverride
+            }
             val spec = InstanceSpec(
-                id = "qemu-default",
+                id = instanceId,
                 name = "Alpine AArch64 QEMU",
                 config = RuntimeConfig(
                     runtimeType = RuntimeType.QEMU_TCG,

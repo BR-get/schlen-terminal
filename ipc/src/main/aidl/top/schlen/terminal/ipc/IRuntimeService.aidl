@@ -50,10 +50,14 @@ interface IRuntimeService {
     OperationHandle installAgentPackage(String packageId, String version, String runtimeType);
     OperationHandle applyConfigProjection(String instanceId, String agentId);
     OperationHandle provisionSsh(String instanceId, String runtimeType);
+    OperationHandle configureProviderEnv(String instanceId, String engineId, String provider);
+    OperationHandle launchEngine(String instanceId, String engineId, String provider);
+    OperationHandle createAgentSession(String name, String engineId, String instanceId);
     String getRuntimeOverview();
 
     OperationHandle createSnapshot(in CreateSnapshotRequest request);
     OperationHandle restoreSnapshot(String snapshotId);
+    OperationHandle deleteSnapshot(String snapshotId);
 
     OperationHandle submitCredential(in CredentialSubmitRequest request);
     CredentialRefPage listCredentialRefs(in PageRequest page);

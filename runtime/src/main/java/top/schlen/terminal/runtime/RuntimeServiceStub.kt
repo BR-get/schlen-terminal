@@ -1,7 +1,9 @@
 package top.schlen.terminal.runtime
 
+import android.os.ParcelFileDescriptor
 import org.json.JSONArray
 import org.json.JSONObject
+import top.schlen.terminal.credential.AndroidKeystoreCredentialStore
 import top.schlen.terminal.ipc.*
 import top.schlen.terminal.qemu.QemuSessionManager
 import top.schlen.terminal.runtime.api.ResourceMonitor
@@ -34,6 +36,9 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
     private val prootRunner = ProotCommandRunner(nativeLibraryDir)
     private val packages = SharedPackageManager(application, nativeLibraryDir, defaultRootfs.path())
     private val migrationExecutor = SessionMigrationExecutor(application)
+    private val credentialStore = AndroidKeystoreCredentialStore(application)
+    private val agentSessions = AgentSessionStore(application)
+    private val qemuControl = QemuGuestControl(application)
 
     init {
         pty.nativeLibraryDir = nativeLibraryDir
@@ -104,16 +109,18 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
         return launch("startInstance", "instance", id) {
             val inst = instances.get(id) ?: throw IllegalArgumentException("unknown instance: $id")
             when {
-                id == "qemu-default" || inst.runtimeType == RuntimeType.QEMU_TCG && id == "qemu-default" -> {
-                    qemuActive = true
+                inst.runtimeType == RuntimeType.QEMU_TCG -> {
+                    if (qemuActive) qemu.close()
                     pty.close()
                     ptyOpen = false
-                    activeInstanceId = "qemu-default"
-                    qemu.open()
-                    instances.updateStatus("qemu-default", "ready")
-                    "QEMU instance started"
+                    val diskOverride = if (id == "qemu-default") null else File(inst.rootfsPath)
+                    val ok = qemu.open(id, diskOverride)
+                    if (!ok) throw IllegalStateException("failed to open QEMU instance $id")
+                    qemuActive = true
+                    activeInstanceId = id
+                    instances.updateStatus(id, "ready")
+                    "QEMU instance $id started"
                 }
-                inst.runtimeType == RuntimeType.QEMU_TCG -> throw IllegalStateException("QEMU per-instance rootfs provisioning is pending")
                 else -> {
                     val targetRootfs = if (id == "default") defaultRootfs else AlpineRootfsManager(application, id)
                     val installed = targetRootfs.install(MirrorRegistry.defaultOrder.map { it.alpineBaseUrl })
@@ -198,7 +205,7 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
         qemu.close()
         qemuActive = false
         if (wasPty) instances.updateStatus(activeInstanceId, "stopped")
-        if (wasQemu) instances.updateStatus("qemu-default", "stopped")
+        if (wasQemu) instances.updateStatus(activeInstanceId, "stopped")
         operations.complete(op.id, "Session closed")
         stateVersion.incrementAndGet()
         return OperationHandle(op.id)
@@ -229,8 +236,9 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
                 sid.startsWith("grok") -> "grok-build"
                 else -> "opencode"
             }
-            migrationExecutor.migrate(
-                sessionId = sid.ifBlank { "session-${System.currentTimeMillis()}" },
+            val effectiveSid = sid.ifBlank { "session-${System.currentTimeMillis()}" }
+            val result = migrationExecutor.migrate(
+                sessionId = effectiveSid,
                 engineId = engine,
                 source = source,
                 target = target,
@@ -238,6 +246,8 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
                 qemuRunning = qemuActive,
                 prootRunner = prootRunner,
             ) { percent, label -> currentOperationId?.let { operations.progress(it, percent, label) } }
+            agentSessions.ensureMigratedSession(effectiveSid, engine, targetId)
+            result
         }
     }
 
@@ -259,14 +269,91 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
         val agent = agentId ?: ""
         return launch("applyConfigProjection", "instance", id) {
             val inst = instances.get(id)
-            val targetRoot = when {
-                inst != null && inst.runtimeType == RuntimeType.QEMU_TCG ->
-                    throw IllegalStateException("QEMU rootfs projection is not wired through this path")
-                inst != null -> inst.rootfsPath
-                else -> defaultRootfs.path()
+            if (inst != null && inst.runtimeType == RuntimeType.QEMU_TCG) {
+                if (!qemuActive) throw IllegalStateException("start QEMU before projecting configuration into guest")
+                val written = configProjection.applyToQemu(qemuControl, id, agent, inst.distro)
+                return@launch "projected(QEMU) ${written.size} files: ${written.joinToString(",")}"
             }
+            val targetRoot = if (inst != null) inst.rootfsPath else defaultRootfs.path()
             val written = configProjection.apply(targetRoot, id, agent, RuntimeType.PROOT, inst?.distro ?: "Alpine")
             "projected ${written.size} files: ${written.joinToString(",")}"
+        }
+    }
+
+    override fun configureProviderEnv(instanceId: String?, engineId: String?, provider: String?): OperationHandle {
+        val providerName = (provider ?: "deepseek").lowercase()
+        return launch("configureProviderEnv", "provider", providerName) {
+            val record = credentialStore.list().lastOrNull { rec ->
+                rec.label.equals(providerName, ignoreCase = true) || rec.kind.equals(providerName, ignoreCase = true)
+            } ?: throw IllegalStateException("no stored credential for provider: $providerName")
+            val keyBytes = credentialStore.readOnce(record.refId)
+                ?: throw IllegalStateException("credential cannot be decrypted: ${record.refId}")
+            val key = String(keyBytes)
+            keyBytes.fill(0)
+            val envVar = when {
+                providerName.contains("deepseek") -> "DEEPSEEK_API_KEY"
+                providerName.contains("anthropic") -> "ANTHROPIC_API_KEY"
+                else -> "OPENAI_API_KEY"
+            }
+            val escaped = key.replace("'", "'\\''")
+            val envContent = "export $envVar='$escaped'\n"
+            key.toCharArray().fill('\u0000')
+            val id = instanceId?.takeIf { it.isNotBlank() } ?: activeInstanceId.ifBlank { "default" }
+            val inst = instances.get(id)
+            if (qemuActive && (inst == null || inst.runtimeType == RuntimeType.QEMU_TCG)) {
+                val shared = File(qemuControl.shareDir, "provider.env")
+                shared.writeText(envContent)
+                shared.setReadable(true, false)
+                qemuControl.run("mkdir -p /root/.schlen && cp /mnt/schlenctl/provider.env /root/.schlen/provider.env && chmod 600 /root/.schlen/provider.env", 30_000L).getOrThrow()
+                runCatching { shared.delete() }
+                "configured $envVar for QEMU guest"
+            } else {
+                val rootfs = inst?.rootfsPath ?: defaultRootfs.path()
+                val dir = File(rootfs, "root/.schlen").apply { mkdirs() }
+                val file = File(dir, "provider.env")
+                file.writeText(envContent)
+                file.setReadable(true, true)
+                file.setWritable(true, true)
+                "configured $envVar for $id ($envVar)"
+            }
+        }
+    }
+
+    override fun launchEngine(instanceId: String?, engineId: String?, provider: String?): OperationHandle {
+        val engine = engineId ?: ""
+        return launch("launchEngine", "engine", engine) {
+            if (qemuActive) throw IllegalStateException("interactive TUI launch is wired for the active PRoot terminal; use QEMU control for CLI")
+            if (!ptyOpen) throw IllegalStateException("PRoot terminal session is not open")
+            val id = instanceId?.takeIf { it.isNotBlank() } ?: activeInstanceId.ifBlank { "default" }
+            val inst = instances.get(id) ?: throw IllegalArgumentException("unknown instance: $id")
+            val bin = when (engine) {
+                "freehand" -> "freehand"
+                "opencode" -> "opencode"
+                "grok-build" -> "grok"
+                else -> throw IllegalArgumentException("unsupported engine: $engine")
+            }
+            val wrapper = File(inst.rootfsPath, "usr/local/bin/$bin")
+            if (!wrapper.exists()) throw IllegalStateException("$bin is not installed in instance $id")
+            val prov = (provider ?: "deepseek").lowercase()
+            val prefix = ". /root/.schlen/provider.env 2>/dev/null || true; "
+            val command = when (engine) {
+                "freehand" -> when {
+                    prov.contains("openai") -> prefix + "freehand --provider openai-chat --api-base https://api.openai.com/v1 --model gpt-4o-mini --api-key-env OPENAI_API_KEY"
+                    else -> prefix + "freehand --provider openai-chat --api-base https://api.deepseek.com/v1 --model deepseek-chat --api-key-env DEEPSEEK_API_KEY"
+                }
+                "opencode" -> prefix + "opencode"
+                else -> prefix + "grok"
+            }
+            pty.write((command + "\n").toByteArray())
+            "sent launch command: $bin on $id"
+        }
+    }
+
+    override fun createAgentSession(name: String?, engineId: String?, instanceId: String?): OperationHandle {
+        return launch("createAgentSession", "session", engineId ?: "opencode") {
+            val instance = instanceId?.takeIf { it.isNotBlank() } ?: activeInstanceId.ifBlank { "default" }
+            val record = agentSessions.create(name ?: "", engineId ?: "opencode", instance)
+            "created ${record.id} (${record.engineId} -> ${record.instanceId})"
         }
     }
 
@@ -278,7 +365,16 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
             val plan = sshRoutes.provision(id, rt)
             if (rt == RuntimeType.PROOT) {
                 val rootfs = inst?.rootfsPath ?: defaultRootfs.path()
-                var status = sshRoutes.configureProot(rootfs, plan)
+                var status = ""
+                if (!File(rootfs, "usr/sbin/sshd").exists()) {
+                    val install = prootRunner.run(
+                        rootfs,
+                        "apk update >/tmp/apk-ssh.log 2>&1 && apk add --no-cache openssh >>/tmp/apk-ssh.log 2>&1",
+                        60_000L,
+                    )
+                    status += if (install.isSuccess) "openssh installed; " else "openssh install failed; "
+                }
+                status += sshRoutes.configureProot(rootfs, plan)
                 if (File(rootfs, "usr/sbin/sshd").exists()) {
                     val start = prootRunner.run(
                         rootfs,
@@ -312,6 +408,18 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
         root.put("packages", JSONArray(packages.statusJson()))
         root.put("sshRoutes", JSONArray(sshRoutes.statusJson()))
         root.put("snapshots", JSONArray(snapshots.listJson()))
+        root.put("sessions", JSONArray(agentSessions.statusJson()))
+        val credArray = JSONArray()
+        credentialStore.list().forEach { rec ->
+            credArray.put(JSONObject().apply {
+                put("id", rec.refId)
+                put("label", rec.label)
+                put("kind", rec.kind)
+                put("maskedHint", rec.maskedHint)
+                put("createdAt", rec.createdAt)
+            })
+        }
+        root.put("credentials", credArray)
         root.put("operations", operations.count())
         val activeId = if (qemuActive) "qemu-default" else activeInstanceId.ifBlank { "default" }
         resourceMonitor.latest(activeId)?.let { sample ->
@@ -356,9 +464,46 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
         }
     }
 
-    override fun submitCredential(request: CredentialSubmitRequest?): OperationHandle = stubOperation()
-    override fun listCredentialRefs(page: PageRequest?): CredentialRefPage = CredentialRefPage(emptyList(), null, 0)
-    override fun deleteCredentialRef(credentialRefId: String?): OperationResult = ok()
+    override fun deleteSnapshot(snapshotId: String?): OperationHandle {
+        val id = snapshotId ?: ""
+        return launch("deleteSnapshot", "snapshot", id) {
+            snapshots.delete(id).getOrThrow()
+        }
+    }
+
+    override fun submitCredential(request: CredentialSubmitRequest?): OperationHandle {
+        val op = operations.create("submitCredential", "credential", request?.label ?: "")
+        if (request == null) {
+            operations.fail(op.id, "INVALID", "credential request is null")
+            return OperationHandle(op.id)
+        }
+        runCatching {
+            val bytes = request.readFd?.let { pfd ->
+                ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes() }
+            } ?: ByteArray(0)
+            credentialStore.storeOnce(request.label.ifBlank { "default" }, request.kind.ifBlank { "api_key" }, bytes)
+        }.onSuccess { rec ->
+            operations.complete(op.id, "Credential stored (${rec.maskedHint})", rec.refId)
+        }.onFailure { err ->
+            operations.fail(op.id, "CREDENTIAL_STORE_FAILED", err.message ?: "failed")
+        }
+        stateVersion.incrementAndGet()
+        return OperationHandle(op.id)
+    }
+
+    override fun listCredentialRefs(page: PageRequest?): CredentialRefPage {
+        val items = credentialStore.list().map {
+            CredentialRefDto(it.refId, it.label, it.kind, it.maskedHint, it.keystoreAliasRef, it.createdAt)
+        }
+        return CredentialRefPage(items, null, items.size)
+    }
+
+    override fun deleteCredentialRef(credentialRefId: String?): OperationResult {
+        if (credentialRefId == null) return error("INVALID", "credentialRefId is null")
+        credentialStore.delete(credentialRefId)
+        stateVersion.incrementAndGet()
+        return ok()
+    }
 
     override fun getOperation(operationId: String?): OperationDto = operations.get(operationId)
 

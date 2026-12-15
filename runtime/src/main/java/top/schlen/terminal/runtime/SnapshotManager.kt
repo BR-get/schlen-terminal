@@ -161,6 +161,14 @@ class SnapshotManager(private val context: Context) {
     }
 
     @Synchronized
+    fun delete(snapshotId: String): Result<String> = runCatching {
+        val dir = File(snapshotsDir, snapshotId)
+        if (!dir.isDirectory) throw IllegalArgumentException("snapshot not found: $snapshotId")
+        if (!dir.deleteRecursively()) throw IllegalStateException("failed to delete snapshot $snapshotId")
+        "deleted snapshot $snapshotId"
+    }
+
+    @Synchronized
     fun count(): Int =
         snapshotsDir.listFiles()?.count { it.isDirectory && File(it, "manifest.json").isFile } ?: 0
 
