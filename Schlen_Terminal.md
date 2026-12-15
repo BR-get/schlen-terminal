@@ -121,7 +121,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 
 - PRoot loader 与 Android seccomp/SIGSYS 兼容；当前尚未成功启动 Alpine shell。
 - PRoot 加载 rootfs 的启动链路已接入 `PtySessionManager`，但真机仍出现 loader/兼容阻塞。
-- QEMU 自编译尚在远程节点准备阶段（下载 NDK 与 QEMU 源码）。
+- QEMU 11.1.4 已在远程节点用 NDK r27 自编译成功：`qemu-system-aarch64` 35 MB、`qemu-img` 2.2 MB，全部 LOAD 段 16 KB 对齐；产物保存于 `build/downloads/qemu-built/`，尚未接入 APK 与 guest 启动验证。
 - 双引擎模型：`:runtime-api` 已加入 RuntimeType、Capabilities、InstanceSpec、SSH Route Table、ConfigStore、QemuCommandBuilder，并有纯 JVM 测试。
 - Agent Registry 已记录 Grok Build / OpenCode 源码构建策略与 Freehand 已确认仓库、源码安装和配置路径。
 
@@ -188,8 +188,9 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 
 - 连接：`root@px2-jcy.matpool.com:29424`（密码不写入本文件或仓库；本机使用忽略目录中的专用密钥）。
 - 系统：Ubuntu 22.04，AMD EPYC 7K62，60 vCPU，120 GB 内存，300 GB overlay。
-- 已安装：build-essential、CMake 相关基础包、Meson 1.12.1、Ninja 1.10.1、aria2 等。
-- 当前任务：下载 Android NDK r27 与 QEMU 11.1.4 源码，准备自编译精简 aarch64 QEMU。
+- 已安装：build-essential、Meson 1.12.1、Ninja 1.10.1、aria2、Android NDK r27、Termux aarch64 sysroot 依赖（glib/pixman/libslirp/libffi/pcre2/zlib/iconv 等）、自编 libfdt。
+- 已应用 Termux QEMU Android 兼容补丁与 aarch64 setjmp 修复。
+- 已构建产物：`qemu-system-aarch64` 35 MB、`qemu-img` 2.2 MB，16 KB 页面对齐。
 - 远程节点仅作为构建节点，不作为运行设备。
 
 ## 6. 已验证调研结论（摘要）
