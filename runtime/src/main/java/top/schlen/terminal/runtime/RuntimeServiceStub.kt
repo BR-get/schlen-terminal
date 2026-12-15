@@ -350,8 +350,8 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
     override fun launchEngine(instanceId: String?, engineId: String?, provider: String?): OperationHandle {
         val engine = engineId ?: ""
         return launch("launchEngine", "engine", engine) {
-            if (qemuActive) throw IllegalStateException("interactive TUI launch is wired for the active PRoot terminal; use QEMU control for CLI")
-            if (!ptyOpen) throw IllegalStateException("PRoot terminal session is not open")
+            val qemuMode = qemuActive
+            if (!qemuMode && !ptyOpen) throw IllegalStateException("terminal session is not open")
             val id = instanceId?.takeIf { it.isNotBlank() } ?: activeInstanceId.ifBlank { "default" }
             val inst = instances.get(id) ?: throw IllegalArgumentException("unknown instance: $id")
             val bin = when (engine) {
@@ -360,12 +360,20 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
                 "grok-build" -> "grok"
                 else -> throw IllegalArgumentException("unsupported engine: $engine")
             }
-            val wrapper = File(inst.rootfsPath, "usr/local/bin/$bin")
-            if (!wrapper.exists()) throw IllegalStateException("$bin is not installed in instance $id")
+            if (!qemuMode) {
+                val wrapper = File(inst.rootfsPath, "usr/local/bin/$bin")
+                if (!wrapper.exists()) throw IllegalStateException("$bin is not installed in instance $id")
+            }
             val prov = (provider ?: "deepseek").lowercase()
             val command = top.schlen.terminal.runtime.api.EngineProviderConfig.launchCommand(engine, prov)
-            pty.write((command + "\n").toByteArray())
-            "sent launch command: $bin on $id"
+            if (qemuMode) {
+                val withLoopback = "ifconfig lo up 2>/dev/null || ip link set lo up 2>/dev/null || true; $command"
+                qemu.write((withLoopback + "\n").toByteArray())
+                "sent launch command: $bin on $id (QEMU serial shell)"
+            } else {
+                pty.write((command + "\n").toByteArray())
+                "sent launch command: $bin on $id"
+            }
         }
     }
 
@@ -387,12 +395,27 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
                 val rootfs = inst?.rootfsPath ?: defaultRootfs.path()
                 var status = ""
                 if (!File(rootfs, "usr/sbin/sshd").exists()) {
-                    val install = prootRunner.run(
-                        rootfs,
-                        "apk update >/tmp/apk-ssh.log 2>&1 && apk add --no-cache openssh >>/tmp/apk-ssh.log 2>&1",
-                        60_000L,
-                    )
-                    status += if (install.isSuccess) "openssh installed; " else "openssh install failed; "
+                    val pkgDir = File(rootfs, "root/.schlen-openssh").apply { mkdirs() }
+                    val apkFiles = runCatching { application.assets.list("openssh")?.filter { it.endsWith(".apk") } ?: emptyList() }
+                        .getOrDefault(emptyList())
+                    apkFiles.forEach { name ->
+                        runCatching {
+                            application.assets.open("openssh/$name").use { input ->
+                                File(pkgDir, name).outputStream().use { output -> input.copyTo(output) }
+                            }
+                        }
+                    }
+                    val install = if (apkFiles.isNotEmpty()) {
+                        prootRunner.run(
+                            rootfs,
+                            "apk add --no-network --allow-untrusted /root/.schlen-openssh/*.apk >/tmp/apk-ssh.log 2>&1",
+                            60_000L,
+                        )
+                    } else {
+                        Result.failure(IllegalStateException("no offline openssh packages"))
+                    }
+                    runCatching { pkgDir.deleteRecursively() }
+                    status += if (install.isSuccess) "openssh installed offline; " else "openssh offline install failed: ${install.exceptionOrNull()?.message?.take(120)}; "
                 }
                 status += sshRoutes.configureProot(rootfs, plan)
                 if (File(rootfs, "usr/sbin/sshd").exists()) {

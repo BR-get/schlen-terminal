@@ -553,7 +553,7 @@ private fun PageBody(
                             ActionChip("启动 OpenCode") { onLaunchEngine("opencode", "deepseek") }
                             ActionChip("启动 GrokBuild") { onLaunchEngine("grok-build", "deepseek") }
                         }
-                        Text("QEMU 安装需先启动 QEMU，并经 9p 控制通道执行；引擎启动发送到当前 PRoot 终端。", color = SchlenColors.TextMuted)
+                        Text("QEMU 安装经 9p 控制通道执行；引擎启动发送到当前 PRoot 终端或 QEMU 串口自动登录 shell。", color = SchlenColors.TextMuted)
                         Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
                     }
                     "Agent 会话" -> {

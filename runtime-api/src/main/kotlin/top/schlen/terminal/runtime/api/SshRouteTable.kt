@@ -171,7 +171,11 @@ object SshProvisioningPlanner {
             publicKeyRef = request.publicKeyRef,
             preferredPort = request.preferredPort,
         )
-        val guestPort = request.guestPort.coerceIn(1, 65535)
+        val guestPort = if (request.runtimeType == RuntimeType.PROOT) {
+            route.hostPort
+        } else {
+            request.guestPort.coerceIn(1, 65535)
+        }
         val forwardArgs = if (request.runtimeType == RuntimeType.QEMU_TCG) {
             listOf(
                 "-netdev",

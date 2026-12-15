@@ -118,9 +118,13 @@ Design skeleton using verified upstream configuration facts.
 - `MANAGE_EXTERNAL_STORAGE` manifest permission + UI settings entry; after grant, QEMU guest successfully read `/mnt/sdcard` over 9p.
 - Version bumped to `0.2.0` (versionCode 2); debug APK ~361.7 MB.
 
+- QEMU asset v17 (`ttyAMA0` autologin `/bin/login -f root`) + loopback-up before engine launch verified: OpenCode started from Engine page into QEMU serial shell and its server process is running.
+- Offline openssh APKs bundled in `prebuilt/alpine-extra/openssh`; PRoot SSH provisioning installs offline and writes config on port 22200, but starting sshd under PRoot hits Android seccomp `Bad system call` and remains pending.
+- Debug APK now ~366.8 MB; version `0.2.0` (versionCode 2).
+
 ## Open issues
 
-- QEMU interactive TUI engine launch (guest serial autologin shell or SSH terminal bridge), PRoot sshd live start verification, release signing, WorkBuddy2API-Hub prompt hooks, plugin host, and real Shizuku SDK bridge remain.
+- PRoot sshd seccomp compatibility, release signing, WorkBuddy2API-Hub prompt hooks, plugin dynamic host, and real Shizuku SDK bridge remain.
 - Verify remaining Freehand provider login flows and sandbox boundaries.
 - Define migration manifest and credential reference format.
 - Define per-engine hot-switch capability matrix after device testing.

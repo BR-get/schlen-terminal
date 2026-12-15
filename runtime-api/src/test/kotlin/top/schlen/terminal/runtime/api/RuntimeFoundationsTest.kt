@@ -105,6 +105,7 @@ class RuntimeFoundationsTest {
             table,
         )
         assertTrue(proot.hostForwardArguments.isEmpty())
+        assertEquals(proot.route.hostPort, proot.sshdListenPort)
         assertFalse(proot.route.hostPort == plan.route.hostPort)
     }
 

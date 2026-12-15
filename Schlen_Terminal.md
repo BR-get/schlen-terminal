@@ -123,8 +123,8 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - 镜像策略：默认顺序清华 > 阿里 > 腾讯 > 华为 > 官方；实际设备上清华/阿里失败、官方 CDN/华为/腾讯成功。
 - QEMU 11.1.4 在远程节点用 NDK r27 自编译成功：`qemu-system-aarch64` 35 MB、`qemu-img` 2.2 MB，全部 LOAD 段 16 KB 对齐。
 - QEMU Android 动态库闭包已打包到 `prebuilt/qemu/arm64-v8a/`（15 个 lib*.so，全部 16 KB 对齐，NEEDED/SONAME/RUNPATH 已通过 patchelf 0.19.3 修正）。
-- Alpine AArch64 guest 启动文件位于 `prebuilt/qemu/guest/`：`vmlinuz-virt`、注入 ext4/jbd2/mbcache/crc16 模块的 `initramfs-virt`、`alpine-root.qcow2`。根磁盘已从 768 MB 扩容到 4 GB 虚拟容量并完成 ext4 grow，零填充整理后压缩 qcow2 约 83 MB；`QemuSessionManager` 资产版本为 `15`，新 APK 约 217 MB，低于 0.5 GB 目标。
-- QEMU 真机验证通过：Alpine 7.3.7-1-virt aarch64 内核、`/dev/ttyAMA0` 串口 login、9p 共享标签与 `=== SCHLEN READY ===` 自检；修复后的镜像包含 OpenSSH 10.6p2、Python 3.14.11、zstd 1.6.0、e2fsprogs-extra（resize2fs），通过 `adb forward tcp:22222` 与 App 公钥 SSH 登录 root 成功。为控制 APK 体积，镜像中已移除 `git`、`nodejs`、`npm`、`gcc`、`build-base` 等重型构建工具链。
+- Alpine AArch64 guest 启动文件位于 `prebuilt/qemu/guest/`：`vmlinuz-virt`、注入 ext4/jbd2/mbcache/crc16 模块的 `initramfs-virt`、`alpine-root.qcow2`。根磁盘已从 768 MB 扩容到 4 GB 虚拟容量并完成 ext4 grow，零填充整理后压缩 qcow2 约 101 MB；`QemuSessionManager` 资产版本为 `17`，当前 debug APK 约 366.8 MB，低于 0.5 GB 目标。
+- QEMU 真机验证通过：Alpine 7.3.7-1-virt aarch64 内核、`/dev/ttyAMA0` 自动登录 root shell（`/bin/login -f root`）、9p 共享标签与 `=== SCHLEN READY ===` 自检；修复后的镜像包含 OpenSSH 10.6p2、Python 3.14.11 + pip 26.2.1、zstd 1.6.0、e2fsprogs-extra（resize2fs），通过 `adb forward tcp:22222` 与 App 公钥 SSH 登录 root 成功。为控制 APK 体积，镜像中已移除 `git`、`nodejs`、`npm`、`gcc`、`build-base` 等重型构建工具链。
 - QEMU 应用内实装验证：在应用启动的 4 GB Guest 中把 OpenCode 与 GrokBuild 解压安装到 `/opt/schlen/packages/`，校验和、`install.sh`、`opencode v2.5.1` / `grok 1.0.45` 与提示词层均正常，安装后根分区使用约 675 MB、剩余 3.1 GB。
 - 运行基础模型新增并通过单测：`ConfigProjectionPlanner`（三引擎配置投影与 append-only 提示词层）、`SharedAgentPackageInstaller`（共享包原子安装脚本规划）、`SshRouteTable`/`SshProvisioningPlanner`（端口分配、授权开关、QEMU hostfwd）、`Monitoring`/`LocalResourceSampler`（CPU/内存/磁盘采样与阈值告警，CPU 在 `/proc/stat` 不可读时回退 `/proc/self/stat`）、`Snapshots`（关机态要求、敏感文件脱敏、恢复校验）、`SessionMigrationPlanner`（跨 Runtime 迁移检查与回滚步骤）。
 - App/AIDL 接线已完成并真机验证：`RuntimeServiceStub` 接入 `RuntimeInstanceManager`（持久化实例列表与状态）、`OperationRegistry`、`SharedPackageManager`、`ConfigProjectionExecutor`、`SshRouteManager`、`SnapshotManager`、`ResourceMonitor`/`LocalResourceSampler`；AIDL 新增 `installAgentPackage`、`applyConfigProjection`、`provisionSsh`、`getRuntimeOverview`。App 的实例/引擎/Agent 会话/快照页面已提供按钮并显示概览；真机验证了 OpenCode 包经页面安装到 PRoot `/opt/schlen/packages`、配置投影 append-only、创建 PRoot 实例记录、PRoot/QEMU SSH 路由分配（端口 22200/22222）和 QEMU 根盘关机态快照创建。干净构建 debug APK 约 361.6 MB（含三个共享引擎包与 4 GB 精简 QEMU 镜像）。
@@ -136,7 +136,9 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - `/sdcard` 9p 权限修复：Manifest 增加 `MANAGE_EXTERNAL_STORAGE`，实例页新增“授予 /sdcard 访问权限（QEMU 9p）”入口跳转系统全文件访问设置；真机授予权限后 QEMU Guest 成功读取 `/mnt/sdcard` 文件（输出 `schlen_sdcard_ok`）。
 - 发布版本信息：`versionName=0.2.0`、`versionCode=2`，当前 debug APK 约 361.7 MB；`:runtime-api:test` / `:agent-core:test` 通过。
 - 引擎启动闭环：AIDL 新增 `launchEngine`，在活动 PRoot 终端发送启动命令并加载 `/root/.schlen/provider.env`；FreeHand 使用 DeepSeek/OpenAI 兼容 CLI 参数，OpenCode/GrokBuild 直接启动。引擎页新增启动按钮，真机验证启动 OpenCode 后进程正常运行；同时新增 `createAgentSession` 与 Agent 会话持久化（`files/runtime/sessions.json`），页面新建会话已验证。
-- QEMU 对齐：`QemuSessionManager.open(instanceId, diskOverride)` 支持按实例复制模板 qcow2 并启动；真机验证新建 QEMU 实例并启动成功；`ConfigProjectionExecutor.applyToQemu` 通过 `schlenctl` 9p 控制通道写入/追加 Guest 配置，真机验证 QEMU OpenCode 投影后 `/root/.config/opencode/AGENTS.md` 含一份 `schlen-runtime-context`。PRoot `provisionSsh` 在缺少 sshd 时会尝试 `apk add openssh` 后再配置/启动；快照页新增删除最近快照入口。
+- QEMU 对齐：`QemuSessionManager.open(instanceId, diskOverride)` 支持按实例复制模板 qcow2 并启动；真机验证新建 QEMU 实例并启动成功；`ConfigProjectionExecutor.applyToQemu` 通过 `schlenctl` 9p 控制通道写入/追加 Guest 配置，真机验证 QEMU OpenCode 投影后 `/root/.config/opencode/AGENTS.md` 含一份 `schlen-runtime-context`。快照页新增删除最近快照入口。
+- QEMU 交互式引擎启动：Guest 镜像资产升级为版本 `17`（约 101 MB），`/etc/inittab` 的 `ttyAMA0` 改为 `/bin/login -f root` 串口自动登录；`launchEngine` 支持向 QEMU 串口 shell 发送命令，并在启动前拉起 `lo` 回环接口（修复 OpenCode 后台服务 `EADDRNOTAVAIL`）。真机验证从引擎页在 QEMU 内启动 OpenCode，Guest 中出现 `/opt/schlen/packages/opencode-2.5.1/payload/bin/opencode` 及其 `serve --service` 进程。
+- PRoot SSH：App 内置 17 个 Alpine openssh 离线 APK（约 6.5 MB，位于 `prebuilt/alpine-extra/openssh`）；`provisionSsh` 优先离线安装 openssh，`SshProvisioningPlanner` 为 PRoot 分配直接监听端口（如 22200）而非固定 22。真机验证离线包写入并生成 `sshd` 可执行文件与配置；启动 sshd 被 Android seccomp 以 `Bad system call` 拦截，PRoot 下 sshd 兼容仍需处理。
 - 共享 FreeHand 通用包 `freehand-0.1.5-aarch64-musl-alpine.tar.zst`（SHA256 `bd410a1f76a272f6e8e57db751800844167c6fa9fb795ebe4edf59df797c43a6`）完成双 Runtime 验证：QEMU Alpine 与 PRoot Alpine 均通过 checksums、pip `--no-index --no-deps` 安装、`/usr/local/bin/freehand --help`、运行时提示词层单次追加；两端以 `openai-chat` + DeepSeek `deepseek-chat` 完成最小对话测试（密钥仅经环境变量/标准输入传入，未写入配置或仓库）。
 - PRoot 启动适配补充：容器命令显式设置 `HOME=/root`、`PATH`、`USER/LOGNAME=root`，rootfs 初始化确保 `/etc/resolv.conf` 存在，避免配置投影落到 Android 路径。
 - `PtySessionManager`、`AlpineRootfsManager`、`RuntimeServiceStub` 的 `HOME=/root`、`PATH` 与 `resolv.conf` 修复已通过 `:runtime:compileDebugKotlin`，并在 `519dbac8` 重打安装 APK 后完成应用内验证：PRoot 会话 `printenv HOME` 输出 `/root`、`which freehand` 输出 `/usr/local/bin/freehand`、`freehand --version` 输出 `freehand 0.1.5`、`/root/.freehand` 包含 `AGENTS.md` / `sessions` / `trace`。
@@ -153,17 +155,16 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - OpenCode `2.5.1`（固定 commit `216c0dd3…`，Bun 1.4.4，`linux-arm64-musl`）与 Grok Build `1.0.45`（固定 commit `2bdd1d6a…`，Rust 1.94.0，`aarch64-unknown-linux-musl`）共享包已在远程节点从源码编译完成并拉回 `prebuilt/agent-packages/`：OpenCode SHA256 `8e11c559…`（102.6 MB，musl 动态链接，目标 rootfs 需 `libstdc++`）；Grok Build SHA256 `03d7d7a2…`（75.9 MB，静态 musl，内嵌自编译 musl ripgrep 15.0.0）。两端已在 `519dbac8` 完成 PRoot/QEMU 双 Runtime 真机安装验证。
 - 引擎构建脚本已补齐环境兼容：OpenCode 将 Bun 目录加入 `PATH` 以通过 postinstall；GrokBuild 自动生成 `sqlite-vec.c` 的 musl 兼容编译包装器、自动交叉编译 musl ripgrep 15.0.0，并导出 `GROK_TOOLS_BUNDLE_RG_PATH` / `GROK_SHELL_BUNDLE_RG_PATH`。
 - 共享包安装已对 PRoot 与 QEMU Guest 均走通 App 页面与 AIDL；QEMU 侧经 9p 控制通道执行。
-- `ConfigProjectionExecutor` 已支持 PRoot 真实文件写入；QEMU rootfs 投影仍待经 Guest 控制通道执行；QEMU 新实例的独立 rootfs 创建仍待实现。
-- PRoot SSH 配置、密钥写入与缺包时自动 `apk add openssh` 已实现，真实启动 sshd 仍需在有可用网络/预置 openssh 的 rootfs 上复验。
-- QEMU 内交互式 TUI 引擎启动（FreeHand/OpenCode/GrokBuild 直接进入活动终端）仍需 Guest 串口自动登录 shell 或 SSH 终端桥接；当前 PRoot 终端启动已验证，QEMU 侧已完成安装与配置投影。
-- PRoot 自动安装 openssh 并真正启动 sshd 仍需在可用网络/预置 openssh 的 rootfs 上复验；release 签名构建与体积进一步优化待做。
-- 快照配置选择与细粒度进度展示还可继续完善；Provider 的 Anthropic overlay 与 QEMU Provider 注入可继续细化。
+- `ConfigProjectionExecutor` 已支持 PRoot 真实文件写入与 QEMU 9p 控制通道投影；QEMU 新实例通过复制模板 qcow2 启动已实机验证。
+- PRoot 下 sshd 启动被 Android seccomp 拦截（`Bad system call`），需要兼容处理或替代实现；QEMU 侧 SSH 与交互式引擎启动已验证。
+- release 签名构建与体积进一步优化待做；快照配置选择与细粒度进度展示还可继续完善。
+- Provider 的 Anthropic overlay 与 QEMU Provider 文件注入已验证生成逻辑，实际调用待接真实 Key 复验。
+- WorkBuddy2API-Hub prompt hooks、插件动态宿主与真实 Shizuku SDK 桥接尚未开始。
 
 ### 3.3 尚未实现
 
 - 统一 Runtime Manager、真实实例创建向导与多实例生命周期。
-- 为默认 PRoot rootfs 预置 `openssh`（或自动安装）并实际启动/验证 PRoot sshd。
-- QEMU 配置投影经 Guest 控制通道执行；QEMU 新实例独立 rootfs 模板复制/创建。
+- PRoot sshd 在 Android seccomp 下的兼容实现或替代 SSH 服务端。
 - WorkBuddy2API-Hub fork 与 prompt hook 代码。
 - 插件动态加载宿主、真实 Shizuku SDK 调用（可借鉴 `docs/operit-notes.md` 的授权/安装向导模式）。
 - 内置包版本/下载管理、快照细粒度进度与清理策略。

@@ -27,6 +27,7 @@ android {
             jniLibs.srcDir(rootProject.file("prebuilt/proot"))
             assets.srcDir(rootProject.file("prebuilt/qemu/guest"))
             assets.srcDir(rootProject.file("prebuilt/agent-packages"))
+            assets.srcDir(rootProject.file("prebuilt/alpine-extra"))
         }
     }
 
