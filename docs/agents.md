@@ -95,10 +95,13 @@ Design skeleton using verified upstream configuration facts.
 - `Snapshots`: powered-off instance snapshot guard, credential masking, restore validation, in-memory registry.
 - `SessionMigrationPlanner`: migration blockers, package/credential checks, rollback steps.
 
+- Wired into App/AIDL and verified on-device: PRoot shared package installation from UI, PRoot config projection, instance registry/creation, SSH route allocation/QEMU hostfwd args, QEMU powered-off disk snapshot, and resource overview telemetry.
+- Operit first-generation study notes are recorded in `docs/operit-notes.md` (explicit lifecycle, success markers, per-tool permission levels, manifest-based snapshots).
+
 ## Open issues
 
-- Wire the installer planner and foundations into App UI/AIDL operations and real filesystem execution.
-- Add `py3-pip` and FreeHand runtime dependencies to the lean guest rootfs if FreeHand is expected to install inside QEMU.
+- Add a QEMU guest-side package installation executor (guest SSH/agent) and `py3-pip` to the lean guest image for FreeHand-in-QEMU.
+- Implement session migration executor, per-instance rootfs provisioning/start, and PRoot sshd service setup.
 - Verify remaining Freehand provider login flows and sandbox boundaries.
 - Define migration manifest and credential reference format.
 - Define per-engine hot-switch capability matrix after device testing.

@@ -26,6 +26,7 @@ android {
             jniLibs.srcDir(rootProject.file("prebuilt/qemu"))
             jniLibs.srcDir(rootProject.file("prebuilt/proot"))
             assets.srcDir(rootProject.file("prebuilt/qemu/guest"))
+            assets.srcDir(rootProject.file("prebuilt/agent-packages"))
         }
     }
 

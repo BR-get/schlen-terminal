@@ -33,11 +33,15 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,6 +63,9 @@ class MainActivity : ComponentActivity() {
     private var leftSidebar by mutableStateOf(true)
     private var rightPanel by mutableStateOf(false)
     private var commandInput by mutableStateOf("")
+    private var overviewText by mutableStateOf("{}")
+    private var actionText by mutableStateOf("")
+    private var pendingOperationId by mutableStateOf("")
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean = when (keyCode) {
         KeyEvent.KEYCODE_VOLUME_UP -> { leftSidebar = !leftSidebar; true }
@@ -80,6 +87,15 @@ class MainActivity : ComponentActivity() {
                 val connectionState by runtime.state.collectAsState()
                 val snapshot by runtime.snapshot.collectAsState()
                 val theme by androidx.compose.runtime.rememberUpdatedState(TerminalThemeStore.current)
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        overviewText = runtime.fetchOverview()
+                        if (pendingOperationId.isNotBlank()) {
+                            actionText = runtime.operationText(pendingOperationId)
+                        }
+                        delay(1200)
+                    }
+                }
                 SchlenApp(
                     widthSizeClass = sizeClass.widthSizeClass,
                     connectionState = connectionState,
@@ -89,6 +105,8 @@ class MainActivity : ComponentActivity() {
                     leftSidebar = leftSidebar,
                     rightPanel = rightPanel,
                     commandInput = commandInput,
+                    overviewText = overviewText,
+                    actionText = actionText,
                     onCommandInput = { commandInput = it },
                     onSendCommand = {
                         if (commandInput.isNotEmpty()) {
@@ -98,8 +116,35 @@ class MainActivity : ComponentActivity() {
                     },
                     onToggleLeft = { leftSidebar = !leftSidebar },
                     onToggleRight = { rightPanel = !rightPanel },
-                    onRefresh = { runtime.refresh() },
+                    onRefresh = { runtime.refresh(); overviewText = runtime.fetchOverview() },
                     onStartQemu = { runtime.startQemu() },
+                    onStopSession = { runtime.closeSession(); runtime.refresh() },
+                    onInstallPackage = { pkg ->
+                        val handle = runtime.installAgentPackage(pkg, "", "PROOT")
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "安装 $pkg 已提交：${pendingOperationId}"
+                    },
+                    onApplyProjection = { agent ->
+                        val handle = runtime.applyConfigProjection("default", agent)
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "配置投影 $agent 已提交：${pendingOperationId}"
+                    },
+                    onProvisionSsh = { runtimeType ->
+                        val instanceId = if (runtimeType == "QEMU_TCG") "qemu-default" else "default"
+                        val handle = runtime.provisionSsh(instanceId, runtimeType)
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "SSH 路由 $instanceId 已提交：${pendingOperationId}"
+                    },
+                    onCreateInstance = {
+                        val handle = runtime.createInstance("PRoot ${System.currentTimeMillis() % 10000}")
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "实例创建已提交：${pendingOperationId}"
+                    },
+                    onCreateSnapshot = {
+                        val handle = runtime.createSnapshot("qemu-disk", "qemu-default", "mask")
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "快照创建已提交：${pendingOperationId}"
+                    },
                 )
             }
         }
@@ -131,12 +176,20 @@ private fun SchlenApp(
     leftSidebar: Boolean,
     rightPanel: Boolean,
     commandInput: String,
+    overviewText: String,
+    actionText: String,
     onCommandInput: (String) -> Unit,
     onSendCommand: () -> Unit,
     onToggleLeft: () -> Unit,
     onToggleRight: () -> Unit,
     onRefresh: () -> Unit,
     onStartQemu: () -> Unit,
+    onStopSession: () -> Unit,
+    onInstallPackage: (String) -> Unit,
+    onApplyProjection: (String) -> Unit,
+    onProvisionSsh: (String) -> Unit,
+    onCreateInstance: () -> Unit,
+    onCreateSnapshot: () -> Unit,
 ) {
     var selected by remember { mutableStateOf(pages[1]) }
     Box(Modifier.fillMaxSize().background(SchlenColors.Night)) {
@@ -172,13 +225,19 @@ private fun SchlenApp(
                     Text("◨", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onToggleRight).padding(8.dp))
                 }
                 RuntimeStatus(connectionState, snapshot, onRefresh)
-                PageBody(selected, connectionState, snapshot, terminalHost, theme)
+                PageBody(
+                    selected, connectionState, snapshot, terminalHost, theme,
+                    overviewText, actionText,
+                    onRefresh, onStartQemu, onStopSession,
+                    onInstallPackage, onApplyProjection, onProvisionSsh,
+                    onCreateInstance, onCreateSnapshot,
+                )
                 CommandBar(commandInput, onCommandInput, onSendCommand)
             }
         }
         if (rightPanel) {
             Box(Modifier.fillMaxSize().background(Color(0x33000000)), contentAlignment = Alignment.CenterEnd) {
-                QuickPanel(theme, terminalHost, onStartQemu, onToggleRight)
+                QuickPanel(theme, terminalHost, onStartQemu, onStopSession, onToggleRight)
             }
         }
     }
@@ -187,7 +246,7 @@ private fun SchlenApp(
 @Composable
 private fun Sidebar(selected: String, onSelect: (String) -> Unit, compact: Boolean) {
     Column(
-        Modifier.fillMaxHeight().width(if (compact) 76.dp else 150.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line),
+        Modifier.fillMaxHeight().width(if (compact) 76.dp else 150.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line).padding(top = 54.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         pages.forEach { page ->
@@ -225,7 +284,23 @@ private fun RuntimeStatus(state: RuntimeConnectionState, snapshot: RuntimeSnapsh
 
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-private fun PageBody(page: PageDef, connectionState: RuntimeConnectionState, snapshot: RuntimeSnapshotMeta?, terminalHost: TerminalSessionHost, theme: TerminalThemeSettings) {
+private fun PageBody(
+    page: PageDef,
+    connectionState: RuntimeConnectionState,
+    snapshot: RuntimeSnapshotMeta?,
+    terminalHost: TerminalSessionHost,
+    theme: TerminalThemeSettings,
+    overviewText: String,
+    actionText: String,
+    onRefresh: () -> Unit,
+    onStartQemu: () -> Unit,
+    onStopSession: () -> Unit,
+    onInstallPackage: (String) -> Unit,
+    onApplyProjection: (String) -> Unit,
+    onProvisionSsh: (String) -> Unit,
+    onCreateInstance: () -> Unit,
+    onCreateSnapshot: () -> Unit,
+) {
     Column(Modifier.fillMaxSize().padding(top = 10.dp)) {
         Text(page.title, style = MaterialTheme.typography.headlineSmall, color = SchlenColors.Text)
         Text(page.subtitle, style = MaterialTheme.typography.bodyMedium, color = SchlenColors.TextMuted)
@@ -279,11 +354,56 @@ private fun PageBody(page: PageDef, connectionState: RuntimeConnectionState, sna
             return
         }
         Box(Modifier.fillMaxSize().padding(top = 8.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line).padding(16.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("状态：${connectionState.javaClass.simpleName}", color = SchlenColors.Secondary)
                 if (snapshot != null) Text("协议 ${snapshot.protocolVersion.major}.${snapshot.protocolVersion.minor}.${snapshot.protocolVersion.patch} · 状态版本 ${snapshot.stateVersion}", color = SchlenColors.Text)
-                Text("终端页：真实 PTY · NDK PRoot 已编译 · Alpine rootfs 管理器已接入。", color = SchlenColors.Text)
-                Text("主题编辑器在右侧栏（音量-），命令高亮在底部输入框。", color = SchlenColors.TextMuted)
+                if (actionText.isNotBlank()) Text("最近操作：$actionText", color = SchlenColors.Secondary)
+                when (page.title) {
+                    "实例" -> {
+                        Text("实例管理与生命周期", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ActionChip("刷新", onRefresh)
+                            ActionChip("新建 PRoot 实例", onCreateInstance)
+                            ActionChip("启动 QEMU", onStartQemu)
+                            ActionChip("停止当前会话", onStopSession)
+                            ActionChip("配置 PRoot SSH 路由") { onProvisionSsh("PROOT") }
+                            ActionChip("配置 QEMU SSH 路由") { onProvisionSsh("QEMU_TCG") }
+                        }
+                        Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
+                    }
+                    "引擎" -> {
+                        Text("共享 Agent 包安装（PRoot /opt/schlen/packages）", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ActionChip("安装 Freehand") { onInstallPackage("freehand") }
+                            ActionChip("安装 OpenCode") { onInstallPackage("opencode") }
+                            ActionChip("安装 GrokBuild") { onInstallPackage("grok-build") }
+                        }
+                        Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
+                    }
+                    "Agent 会话" -> {
+                        Text("共享配置投影（PRoot default 实例，append-only 提示词层）", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ActionChip("投影 Freehand") { onApplyProjection("freehand") }
+                            ActionChip("投影 OpenCode") { onApplyProjection("opencode") }
+                            ActionChip("投影 GrokBuild") { onApplyProjection("grok-build") }
+                        }
+                        Text("会话迁移执行器已具备规划逻辑，文件传输执行接线仍在进行。", color = SchlenColors.TextMuted)
+                        Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
+                    }
+                    "快照" -> {
+                        Text("关机态快照（QEMU 根盘需先停止当前会话）", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ActionChip("停止当前会话", onStopSession)
+                            ActionChip("创建 QEMU 根盘快照", onCreateSnapshot)
+                            ActionChip("刷新", onRefresh)
+                        }
+                        Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
+                    }
+                    else -> {
+                        Text("真实 PTY · NDK PRoot/QEMU · 共享包与配置基础模型已接入。", color = SchlenColors.Text)
+                        Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
     }
@@ -307,10 +427,67 @@ private fun CommandBar(text: String, onTextChange: (String) -> Unit, onSend: () 
 }
 
 @Composable
-private fun QuickPanel(theme: TerminalThemeSettings, terminalHost: TerminalSessionHost, onStartQemu: () -> Unit, onClose: () -> Unit) {
+private fun ActionChip(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        color = SchlenColors.Secondary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(true, role = Role.Button, onClick = onClick)
+            .background(SchlenColors.PanelSoft)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+    )
+}
+
+private fun summarizeOverview(json: String): String {
+    if (json.isBlank()) return ""
+    return runCatching {
+        val root = JSONObject(json)
+        val sb = StringBuilder()
+        val instances = root.optJSONArray("instances") ?: JSONArray()
+        sb.appendLine("实例（${instances.length()}）：")
+        for (i in 0 until instances.length()) {
+            val inst = instances.getJSONObject(i)
+            sb.appendLine("- ${inst.optString("name")} [${inst.optString("runtimeType")}] ${inst.optString("status")}")
+        }
+        val packages = root.optJSONArray("packages") ?: JSONArray()
+        sb.append("引擎包：")
+        for (i in 0 until packages.length()) {
+            val pkg = packages.getJSONObject(i)
+            if (i > 0) sb.append(", ")
+            sb.append(pkg.optString("id"))
+            sb.append(if (pkg.optBoolean("installed")) " ✓" else " -")
+        }
+        sb.appendLine()
+        val routes = root.optJSONArray("sshRoutes") ?: JSONArray()
+        sb.appendLine("SSH 路由（${routes.length()}）：")
+        for (i in 0 until routes.length()) {
+            val r = routes.getJSONObject(i)
+            sb.appendLine("- ${r.optString("instanceId")} ${r.optString("address")}:${r.optInt("port")} ${if (r.optBoolean("healthy")) "healthy" else "idle"} ${if (r.optBoolean("authorized")) "authorized" else "disabled"}")
+        }
+        root.optJSONObject("resources")?.let { res ->
+            sb.appendLine(
+                "资源：CPU ${"%.1f".format(res.optDouble("cpuPercent", 0.0))}% · 内存 ${res.optLong("memoryUsedMb")}/${res.optLong("memoryTotalMb")} MB · 磁盘 ${res.optLong("diskUsedMb")}/${res.optLong("diskTotalMb")} MB",
+            )
+        }
+        val snapshots = root.optJSONArray("snapshots") ?: JSONArray()
+        sb.append("快照：${snapshots.length()} 个 · 操作：${root.optInt("operations")} 个")
+        sb.toString()
+    }.getOrDefault(json)
+}
+
+@Composable
+private fun QuickPanel(
+    theme: TerminalThemeSettings,
+    terminalHost: TerminalSessionHost,
+    onStartQemu: () -> Unit,
+    onStopSession: () -> Unit,
+    onClose: () -> Unit,
+) {
     Column(Modifier.fillMaxHeight().width(270.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line).padding(start = 12.dp, end = 12.dp, top = 48.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("快捷命令", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleMedium)
         Text("启动 QEMU Alpine", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onStartQemu).background(SchlenColors.PanelSoft).padding(10.dp).fillMaxWidth())
+        Text("停止当前会话", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onStopSession).background(SchlenColors.PanelSoft).padding(10.dp).fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Shizuku 桥接：${if (ShizukuUiState.enabled) "开" else "关"}", color = SchlenColors.Text, modifier = Modifier.weight(1f))
             Switch(checked = ShizukuUiState.enabled, onCheckedChange = { ShizukuUiState.setBridgeEnabled(it) })

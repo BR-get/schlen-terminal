@@ -47,6 +47,11 @@ interface IRuntimeService {
     OperationResult resizePty(String sessionId, int rows, int cols);
     OperationHandle migrateSession(String sessionId, String targetInstanceId, String preference);
 
+    OperationHandle installAgentPackage(String packageId, String version, String runtimeType);
+    OperationHandle applyConfigProjection(String instanceId, String agentId);
+    OperationHandle provisionSsh(String instanceId, String runtimeType);
+    String getRuntimeOverview();
+
     OperationHandle createSnapshot(in CreateSnapshotRequest request);
     OperationHandle restoreSnapshot(String snapshotId);
 

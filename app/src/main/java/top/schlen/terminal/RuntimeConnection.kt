@@ -10,9 +10,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import top.schlen.terminal.ipc.IRuntimeCallback
 import top.schlen.terminal.ipc.IRuntimeService
+import top.schlen.terminal.ipc.CreateInstanceRequest
+import top.schlen.terminal.ipc.CreateSnapshotRequest
 import top.schlen.terminal.ipc.InputBatch
 import top.schlen.terminal.ipc.InstanceDto
 import top.schlen.terminal.ipc.OperationDto
+import top.schlen.terminal.ipc.OperationHandle
 import top.schlen.terminal.ipc.SessionDto
 import top.schlen.terminal.ipc.OperationResult
 import top.schlen.terminal.ipc.OutputBatchDto
@@ -131,6 +134,49 @@ class RuntimeConnection private constructor(private val context: Context) {
             service = null
             _state.value = RuntimeConnectionState.Error(e.message ?: "IPC failed")
         }
+    }
+
+    fun closeSession(): OperationHandle? = runCatching { service?.closeSession(sessionHandle) }.getOrNull()
+
+    fun fetchOverview(): String =
+        runCatching { service?.getRuntimeOverview() }.getOrNull() ?: "{}"
+
+    fun installAgentPackage(packageId: String, version: String = "", runtimeType: String = "PROOT"): OperationHandle? =
+        runCatching { service?.installAgentPackage(packageId, version, runtimeType) }.getOrNull()
+
+    fun applyConfigProjection(instanceId: String = "default", agentId: String): OperationHandle? =
+        runCatching { service?.applyConfigProjection(instanceId, agentId) }.getOrNull()
+
+    fun provisionSsh(instanceId: String = "default", runtimeType: String = "PROOT"): OperationHandle? =
+        runCatching { service?.provisionSsh(instanceId, runtimeType) }.getOrNull()
+
+    fun createInstance(name: String, distro: String = "Alpine", envRef: String = "proot-alpine"): OperationHandle? =
+        runCatching {
+            service?.createInstance(CreateInstanceRequest(name, distro, envRef, "ui-${System.currentTimeMillis()}"))
+        }.getOrNull()
+
+    fun deleteInstance(instanceId: String): OperationHandle? =
+        runCatching { service?.deleteInstance(instanceId) }.getOrNull()
+
+    fun startInstance(instanceId: String): OperationHandle? =
+        runCatching { service?.startInstance(instanceId) }.getOrNull()
+
+    fun stopInstance(instanceId: String): OperationHandle? =
+        runCatching { service?.stopInstance(instanceId) }.getOrNull()
+
+    fun createSnapshot(type: String = "qemu-disk", targetId: String = "qemu-default", credentialPolicy: String = "mask"): OperationHandle? =
+        runCatching {
+            service?.createSnapshot(CreateSnapshotRequest(type, targetId, "internal", credentialPolicy, "ui-${System.currentTimeMillis()}", "{}"))
+        }.getOrNull()
+
+    fun restoreSnapshot(snapshotId: String): OperationHandle? =
+        runCatching { service?.restoreSnapshot(snapshotId) }.getOrNull()
+
+    fun operationText(operationId: String?): String {
+        if (operationId.isNullOrBlank()) return ""
+        val op = runCatching { service?.getOperation(operationId) }.getOrNull() ?: return ""
+        val extra = op.errorMessage ?: op.resultRef ?: ""
+        return "${op.id}: ${op.status} · ${op.progressLabel}${if (extra.isNotBlank()) " · $extra" else ""}"
     }
 
     companion object {
