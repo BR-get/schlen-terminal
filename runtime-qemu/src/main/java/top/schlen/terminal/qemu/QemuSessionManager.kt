@@ -51,9 +51,15 @@ class QemuSessionManager(private val context: Context) {
         }
         return try {
             val images = File(context.filesDir, "qemu").apply { mkdirs() }
+            val marker = File(images, ".asset-version")
+            if (marker.takeIf { it.exists() }?.readText()?.trim() != ASSET_VERSION) {
+                images.listFiles()?.forEach { it.deleteRecursively() }
+                images.mkdirs()
+            }
             val kernel = copyAsset("vmlinuz-virt", File(images, "vmlinuz-virt"))
             val initrd = copyAsset("initramfs-virt", File(images, "initramfs-virt"))
             val disk = copyAsset("alpine-root.qcow2", File(images, "alpine-root.qcow2"))
+            if (marker.readTextOrNull()?.trim() != ASSET_VERSION) marker.writeText(ASSET_VERSION)
             val spec = InstanceSpec(
                 id = "qemu-default",
                 name = "Alpine AArch64 QEMU",
@@ -123,4 +129,10 @@ class QemuSessionManager(private val context: Context) {
     }
 
     private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+    private fun File.readTextOrNull(): String? = if (exists()) readText() else null
+
+    companion object {
+        private const val ASSET_VERSION = "2"
+    }
 }

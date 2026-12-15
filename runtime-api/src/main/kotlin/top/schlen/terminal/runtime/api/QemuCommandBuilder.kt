@@ -16,10 +16,10 @@ class QemuCommandBuilder(
         val vcpus = resources.vcpus.coerceIn(1, 8)
         val memoryMb = resources.memoryMb.coerceIn(512, 16384)
         val initArg = if (initPath != null) " init=$initPath" else ""
-        val append = "console=ttyAMA0 root=/dev/vda rw rootwait$initArg"
+        val append = "console=ttyAMA0 root=/dev/vda rw rootwait rootfstype=ext4$initArg"
         return listOf(
             binaryPath,
-            "-machine", "virt,accel=tcg",
+            "-machine", "virt",
             "-accel", "tcg,thread=multi",
             "-cpu", "cortex-a57",
             "-smp", vcpus.toString(),

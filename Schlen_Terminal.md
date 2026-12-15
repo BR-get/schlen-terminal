@@ -123,10 +123,12 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - PRoot 加载 rootfs 的启动链路已接入 `PtySessionManager`，但真机仍出现 loader/兼容阻塞。
 - QEMU 11.1.4 已在远程节点用 NDK r27 自编译成功：`qemu-system-aarch64` 35 MB、`qemu-img` 2.2 MB，全部 LOAD 段 16 KB 对齐。
 - QEMU Android 动态库闭包已打包到 `prebuilt/qemu/arm64-v8a/`（15 个 lib*.so，全部 16 KB 对齐，NEEDED/SONAME/RUNPATH 已通过 patchelf 修正）。
-- Alpine AArch64 guest 启动文件已准备在 `prebuilt/qemu/guest/`：`vmlinuz-virt`、`initramfs-virt`、`modloop-virt`、`alpine-root.qcow2`（压缩后约 29 MB，含 virtio/ext4 模块）。
-- 尚未接入 APK 打包、`:runtime-qemu` 启动器和真机 guest 启动验证。
+- Alpine AArch64 guest 启动文件已准备在 `prebuilt/qemu/guest/`：`vmlinuz-virt`、注入 ext4/jbd2/mbcache/crc16 模块的 `initramfs-virt`、`alpine-root.qcow2`（约 29 MB 压缩盘）。
+- APK 已打包 QEMU 二进制、15 个依赖库和 kernel/initramfs/qcow2 资源，构建体积约 112 MB。
 - 双引擎模型：`:runtime-api` 已加入 RuntimeType、Capabilities、InstanceSpec、SSH Route Table、ConfigStore、QemuCommandBuilder，并有纯 JVM 测试。
-- `:runtime-qemu` 已实现 `QemuSessionManager`：首次启动复制 kernel/initrd/qcow2 到 App 私有目录，通过 PTY 运行 `libqemu-system-aarch64.so`，使用 TCG/MTTCG、2 vCPU、1.5GB、virtio-blk、virtio-9p、user networking 与 hostfwd；APK 已包含 QEMU 库与 guest 资产，尚未真机启动验证。
+- `:runtime-qemu` 已实现 `QemuSessionManager`：首次启动复制 kernel/initrd/qcow2 到 App 私有目录，通过 PTY 运行 `libqemu-system-aarch64.so`，使用 TCG/MTTCG、2 vCPU、1.5GB、virtio-blk、virtio-9p、user networking 与 hostfwd。
+- QEMU 真机验证已通过到 guest root shell：串口日志显示 `virtio_blk` 识别 `/dev/vda`、`EXT4-fs (vda): mounted filesystem`，并进入 Alpine shell `~ #`；当前通过 `init=/bin/sh` 启动，OpenRC 正常启动、网络/9p/Agent 运行与登录流程仍待验证。
+- 关键修复记录：使用新版 patchelf 0.19.3 重新打包动态库，重编 libfdt，并将 initramfs 补入 ext4 依赖模块。
 - Agent Registry 已记录 Grok Build / OpenCode 源码构建策略与 Freehand 已确认仓库、源码安装和配置路径。
 
 ### 3.3 尚未实现
@@ -243,7 +245,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 ## 9. 待确认事项
 
 1. Freehand 在 PRoot 与 QEMU AArch64 中的源码安装、登录流程和沙箱边界验证。
-2. QEMU 远程序列号/端口与 APK 内 native 库命名、动态依赖打包的最终方案。
+2. QEMU 正常 OpenRC 启动、串口 login、9p `/sdcard` 挂载与 user networking 端到端验证。
 3. PRoot loader 与 Android 17 seccomp 兼容的最终实现路径。
 4. 多实例 SSH 服务在 PRoot/QEMU 内的安装与端口映射细节。
 5. QEMU 与 PRoot 共享 `/sdcard` 时的权限和并发写入风险控制细节。
