@@ -98,10 +98,17 @@ Design skeleton using verified upstream configuration facts.
 - Wired into App/AIDL and verified on-device: PRoot shared package installation from UI, PRoot config projection, instance registry/creation, SSH route allocation/QEMU hostfwd args, QEMU powered-off disk snapshot, and resource overview telemetry.
 - Operit first-generation study notes are recorded in `docs/operit-notes.md` (explicit lifecycle, success markers, per-tool permission levels, manifest-based snapshots).
 
+## Runtime wiring update (device verified)
+
+- QEMU guest asset version 16 adds second 9p control channel (`schlenctl`) + command watcher; `py3-pip` is present in the guest. App UI QEMU install of OpenCode verified (`opencode v2.5.1`).
+- Per-instance PRoot rootfs install/start verified; `SessionMigrationExecutor` performs archive/backup/rollback migration (PRoot↔PRoot verified, QEMU via 9p control implemented).
+- PRoot SSH route/config writes `authorized_keys` and `sshd_config`; snapshot manager now uses temp+rename atomic writes and restore UI verified.
+- Operit Shizuku study added to `docs/operit-notes.md` and `ShizukuBridgePolicy` enforces master switch/trusted UID/per-capability grants.
+
 ## Open issues
 
-- Add a QEMU guest-side package installation executor (guest SSH/agent) and `py3-pip` to the lean guest image for FreeHand-in-QEMU.
-- Implement session migration executor, per-instance rootfs provisioning/start, and PRoot sshd service setup.
+- Add `openssh` to the default PRoot rootfs (or install on demand) and start/verify actual PRoot sshd; add QEMU rootfs config projection and QEMU per-instance rootfs provisioning.
+- WorkBuddy2API-Hub prompt hooks, plugin host, and real Shizuku SDK bridge remain.
 - Verify remaining Freehand provider login flows and sandbox boundaries.
 - Define migration manifest and credential reference format.
 - Define per-engine hot-switch capability matrix after device testing.

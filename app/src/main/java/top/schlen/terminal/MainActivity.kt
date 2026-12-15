@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -145,6 +146,71 @@ class MainActivity : ComponentActivity() {
                         pendingOperationId = handle?.operationId ?: ""
                         actionText = "快照创建已提交：${pendingOperationId}"
                     },
+                    onRestoreLatestSnapshot = {
+                        val snapshotId = runCatching {
+                            val snapshots = JSONObject(overviewText).optJSONArray("snapshots")
+                            if (snapshots != null && snapshots.length() > 0) {
+                                snapshots.getJSONObject(snapshots.length() - 1).optString("id")
+                            } else ""
+                        }.getOrDefault("")
+                        if (snapshotId.isBlank()) {
+                            actionText = "没有可恢复的快照"
+                        } else {
+                            val handle = runtime.restoreSnapshot(snapshotId)
+                            pendingOperationId = handle?.operationId ?: ""
+                            actionText = "恢复快照 $snapshotId 已提交：${pendingOperationId}"
+                        }
+                    },
+                    onMigrateSession = {
+                        val targetId = runCatching {
+                            val arr = JSONObject(overviewText).optJSONArray("instances")
+                            var found = ""
+                            if (arr != null) {
+                                for (i in arr.length() - 1 downTo 0) {
+                                    val id = arr.getJSONObject(i).optString("id")
+                                    if (id != "default" && id != "qemu-default") { found = id; break }
+                                }
+                            }
+                            found
+                        }.getOrDefault("")
+                        if (targetId.isBlank()) {
+                            actionText = "请先在实例页新建一个 PRoot 实例"
+                        } else {
+                            val handle = runtime.migrateSession("opencode-session", targetId, "AUTO")
+                            pendingOperationId = handle?.operationId ?: ""
+                            actionText = "会话迁移到 $targetId 已提交：${pendingOperationId}"
+                        }
+                    },
+                    onInstallPackageToQemu = { pkg ->
+                        val handle = runtime.installAgentPackage(pkg, "", "QEMU_TCG")
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "QEMU 安装 $pkg 已提交：${pendingOperationId}"
+                    },
+                    onStartLatestInstance = {
+                        val targetId = runCatching {
+                            val arr = JSONObject(overviewText).optJSONArray("instances")
+                            var found = ""
+                            if (arr != null) {
+                                for (i in arr.length() - 1 downTo 0) {
+                                    val id = arr.getJSONObject(i).optString("id")
+                                    if (id != "default" && id != "qemu-default") { found = id; break }
+                                }
+                            }
+                            found
+                        }.getOrDefault("")
+                        if (targetId.isBlank()) {
+                            actionText = "请先新建一个 PRoot 实例"
+                        } else {
+                            val handle = runtime.startInstance(targetId)
+                            pendingOperationId = handle?.operationId ?: ""
+                            actionText = "启动实例 $targetId 已提交：${pendingOperationId}"
+                        }
+                    },
+                    onStartDefaultInstance = {
+                        val handle = runtime.startInstance("default")
+                        pendingOperationId = handle?.operationId ?: ""
+                        actionText = "启动默认 PRoot 已提交：${pendingOperationId}"
+                    },
                 )
             }
         }
@@ -190,6 +256,11 @@ private fun SchlenApp(
     onProvisionSsh: (String) -> Unit,
     onCreateInstance: () -> Unit,
     onCreateSnapshot: () -> Unit,
+    onRestoreLatestSnapshot: () -> Unit,
+    onMigrateSession: () -> Unit,
+    onInstallPackageToQemu: (String) -> Unit,
+    onStartLatestInstance: () -> Unit,
+    onStartDefaultInstance: () -> Unit,
 ) {
     var selected by remember { mutableStateOf(pages[1]) }
     Box(Modifier.fillMaxSize().background(SchlenColors.Night)) {
@@ -230,7 +301,8 @@ private fun SchlenApp(
                     overviewText, actionText,
                     onRefresh, onStartQemu, onStopSession,
                     onInstallPackage, onApplyProjection, onProvisionSsh,
-                    onCreateInstance, onCreateSnapshot,
+                    onCreateInstance, onCreateSnapshot, onRestoreLatestSnapshot, onMigrateSession,
+                    onInstallPackageToQemu, onStartLatestInstance, onStartDefaultInstance,
                 )
                 CommandBar(commandInput, onCommandInput, onSendCommand)
             }
@@ -300,6 +372,11 @@ private fun PageBody(
     onProvisionSsh: (String) -> Unit,
     onCreateInstance: () -> Unit,
     onCreateSnapshot: () -> Unit,
+    onRestoreLatestSnapshot: () -> Unit,
+    onMigrateSession: () -> Unit,
+    onInstallPackageToQemu: (String) -> Unit,
+    onStartLatestInstance: () -> Unit,
+    onStartDefaultInstance: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(top = 10.dp)) {
         Text(page.title, style = MaterialTheme.typography.headlineSmall, color = SchlenColors.Text)
@@ -354,7 +431,7 @@ private fun PageBody(
             return
         }
         Box(Modifier.fillMaxSize().padding(top = 8.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line).padding(16.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("状态：${connectionState.javaClass.simpleName}", color = SchlenColors.Secondary)
                 if (snapshot != null) Text("协议 ${snapshot.protocolVersion.major}.${snapshot.protocolVersion.minor}.${snapshot.protocolVersion.patch} · 状态版本 ${snapshot.stateVersion}", color = SchlenColors.Text)
                 if (actionText.isNotBlank()) Text("最近操作：$actionText", color = SchlenColors.Secondary)
@@ -364,6 +441,8 @@ private fun PageBody(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             ActionChip("刷新", onRefresh)
                             ActionChip("新建 PRoot 实例", onCreateInstance)
+                            ActionChip("启动最新 PRoot 实例", onStartLatestInstance)
+                            ActionChip("启动默认 PRoot", onStartDefaultInstance)
                             ActionChip("启动 QEMU", onStartQemu)
                             ActionChip("停止当前会话", onStopSession)
                             ActionChip("配置 PRoot SSH 路由") { onProvisionSsh("PROOT") }
@@ -374,10 +453,13 @@ private fun PageBody(
                     "引擎" -> {
                         Text("共享 Agent 包安装（PRoot /opt/schlen/packages）", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            ActionChip("安装 Freehand") { onInstallPackage("freehand") }
-                            ActionChip("安装 OpenCode") { onInstallPackage("opencode") }
-                            ActionChip("安装 GrokBuild") { onInstallPackage("grok-build") }
+                            ActionChip("安装 Freehand (PRoot)") { onInstallPackage("freehand") }
+                            ActionChip("安装 OpenCode (PRoot)") { onInstallPackage("opencode") }
+                            ActionChip("安装 GrokBuild (PRoot)") { onInstallPackage("grok-build") }
+                            ActionChip("安装 OpenCode (QEMU)") { onInstallPackageToQemu("opencode") }
+                            ActionChip("安装 GrokBuild (QEMU)") { onInstallPackageToQemu("grok-build") }
                         }
+                        Text("QEMU 安装需先启动 QEMU，并经 9p 控制通道执行。", color = SchlenColors.TextMuted)
                         Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
                     }
                     "Agent 会话" -> {
@@ -387,7 +469,8 @@ private fun PageBody(
                             ActionChip("投影 OpenCode") { onApplyProjection("opencode") }
                             ActionChip("投影 GrokBuild") { onApplyProjection("grok-build") }
                         }
-                        Text("会话迁移执行器已具备规划逻辑，文件传输执行接线仍在进行。", color = SchlenColors.TextMuted)
+                        ActionChip("迁移 OpenCode 会话到最新 PRoot 实例", onMigrateSession)
+                        Text("PRoot↔PRoot 通过归档/备份/回滚执行；QEMU 侧通过 9p 控制通道传输。", color = SchlenColors.TextMuted)
                         Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
                     }
                     "快照" -> {
@@ -395,6 +478,7 @@ private fun PageBody(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             ActionChip("停止当前会话", onStopSession)
                             ActionChip("创建 QEMU 根盘快照", onCreateSnapshot)
+                            ActionChip("恢复最近快照", onRestoreLatestSnapshot)
                             ActionChip("刷新", onRefresh)
                         }
                         Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
@@ -471,7 +555,12 @@ private fun summarizeOverview(json: String): String {
             )
         }
         val snapshots = root.optJSONArray("snapshots") ?: JSONArray()
-        sb.append("快照：${snapshots.length()} 个 · 操作：${root.optInt("operations")} 个")
+        sb.append("快照：${snapshots.length()} 个")
+        for (i in 0 until snapshots.length()) {
+            val snap = snapshots.getJSONObject(i)
+            sb.append(" [${snap.optString("id")}/${snap.optString("scope")}]")
+        }
+        sb.append(" · 操作：${root.optInt("operations")} 个")
         sb.toString()
     }.getOrDefault(json)
 }

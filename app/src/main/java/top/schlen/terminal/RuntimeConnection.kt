@@ -172,6 +172,9 @@ class RuntimeConnection private constructor(private val context: Context) {
     fun restoreSnapshot(snapshotId: String): OperationHandle? =
         runCatching { service?.restoreSnapshot(snapshotId) }.getOrNull()
 
+    fun migrateSession(sessionId: String, targetInstanceId: String, preference: String = "AUTO"): OperationHandle? =
+        runCatching { service?.migrateSession(sessionId, targetInstanceId, preference) }.getOrNull()
+
     fun operationText(operationId: String?): String {
         if (operationId.isNullOrBlank()) return ""
         val op = runCatching { service?.getOperation(operationId) }.getOrNull() ?: return ""

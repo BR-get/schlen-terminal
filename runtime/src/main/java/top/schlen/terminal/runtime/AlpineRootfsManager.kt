@@ -15,8 +15,11 @@ import java.util.concurrent.Future
 import java.util.zip.GZIPInputStream
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 
-class AlpineRootfsManager(private val context: Context) {
-    private val root = File(context.filesDir, "instances/default")
+class AlpineRootfsManager(
+    private val context: Context,
+    instanceId: String = "default",
+) {
+    private val root = File(context.filesDir, "instances/$instanceId")
     private val cache = File(context.cacheDir, "downloads")
     private val version = "3.25.0"
     private val fileName = "alpine-minirootfs-$version-aarch64.tar.gz"

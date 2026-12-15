@@ -14,29 +14,32 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
     private val stateVersion = AtomicLong(0)
     private val pty = PtySessionManager()
     private val qemu = QemuSessionManager(application)
-    private val rootfs = AlpineRootfsManager(application)
+    private val defaultRootfs = AlpineRootfsManager(application)
     @Volatile
     private var qemuActive = false
+    @Volatile
+    private var ptyOpen = false
+    @Volatile
+    private var activeInstanceId = "default"
 
     private val operations = OperationRegistry()
     private val instances = RuntimeInstanceManager(application)
     private val configProjection = ConfigProjectionExecutor()
-    private val sshRoutes = SshRouteManager()
+    private val sshRoutes = SshRouteManager(application)
     private val snapshots = SnapshotManager(application)
     private val resourceMonitor = ResourceMonitor()
     private val resourceSampler = LocalResourceSampler(application)
     private val executor = Executors.newSingleThreadExecutor()
-    private val packages = SharedPackageManager(
-        application,
-        application.applicationInfo.nativeLibraryDir,
-        rootfs.path(),
-    )
+    private val nativeLibraryDir = application.applicationInfo.nativeLibraryDir
+    private val prootRunner = ProotCommandRunner(nativeLibraryDir)
+    private val packages = SharedPackageManager(application, nativeLibraryDir, defaultRootfs.path())
+    private val migrationExecutor = SessionMigrationExecutor(application)
 
     init {
-        pty.nativeLibraryDir = application.applicationInfo.nativeLibraryDir
-        if (rootfs.isInstalled()) {
-            rootfs.ensureRuntimeConfig()
-            pty.rootfsPath = rootfs.path()
+        pty.nativeLibraryDir = nativeLibraryDir
+        if (defaultRootfs.isInstalled()) {
+            defaultRootfs.ensureRuntimeConfig()
+            pty.rootfsPath = defaultRootfs.path()
         }
     }
 
@@ -46,9 +49,9 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
 
     override fun syncRuntimeState(version: Long): RuntimeSnapshotMeta {
         if (version != stateVersion.get()) stateVersion.incrementAndGet()
-        val activeId = if (qemuActive) "qemu-default" else "default"
+        val active = if (qemuActive) "qemu-default" else if (activeInstanceId.isNotBlank()) activeInstanceId else "default"
         val rt = if (qemuActive) RuntimeType.QEMU_TCG else RuntimeType.PROOT
-        resourceSampler.sample(activeId, rt, if (qemuActive) 1 else 2)?.let { resourceMonitor.record(it) }
+        resourceSampler.sample(active, rt, if (qemuActive) 1 else 2)?.let { resourceMonitor.record(it) }
         val sessionCount = if (qemuActive || ptyOpen) 1 else 0
         return RuntimeSnapshotMeta(
             stateVersion.get(),
@@ -61,13 +64,11 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
         )
     }
 
-    private var ptyOpen = false
-
     private fun buildProtocolVersion() = ProtocolVersion(1, 0, 0, 1, android.os.Bundle())
 
     private fun buildRuntimeCapabilities() = RuntimeCapabilities(
         android.os.Bundle(),
-        listOf("open-shell", "system-pty", "install-agent-package", "config-projection", "ssh-routes", "snapshots"),
+        listOf("open-shell", "system-pty", "install-agent-package", "config-projection", "ssh-routes", "snapshots", "session-migration"),
         emptyList<String>(),
         64 * 1024,
         64 * 1024,
@@ -91,7 +92,7 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
 
     override fun deleteInstance(instanceId: String?): OperationHandle {
         val op = operations.create("deleteInstance", "instance", instanceId ?: "")
-        val id = instanceId ?: return OperationHandle(operations.fail(op.id, "INVALID", "instanceId is null").let { op.id })
+        val id = instanceId ?: throw IllegalArgumentException("instanceId is null")
         if (instances.delete(id)) operations.complete(op.id, "Instance $id deleted")
         else operations.fail(op.id, "NOT_DELETED", "instance not found or protected")
         stateVersion.incrementAndGet()
@@ -101,25 +102,37 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
     override fun startInstance(instanceId: String?): OperationHandle {
         val id = instanceId ?: "default"
         return launch("startInstance", "instance", id) {
-            when (id) {
-                "default" -> {
-                    val installed = rootfs.install(MirrorRegistry.defaultOrder.map { it.alpineBaseUrl })
-                    if (installed) {
-                        rootfs.ensureRuntimeConfig()
-                        pty.rootfsPath = rootfs.path()
-                        instances.updateStatus("default", "ready")
-                    }
-                    "PRoot instance ready"
-                }
-                "qemu-default" -> {
+            val inst = instances.get(id) ?: throw IllegalArgumentException("unknown instance: $id")
+            when {
+                id == "qemu-default" || inst.runtimeType == RuntimeType.QEMU_TCG && id == "qemu-default" -> {
                     qemuActive = true
                     pty.close()
                     ptyOpen = false
+                    activeInstanceId = "qemu-default"
                     qemu.open()
                     instances.updateStatus("qemu-default", "ready")
                     "QEMU instance started"
                 }
-                else -> throw IllegalStateException("rootfs provisioning for new instances is pending")
+                inst.runtimeType == RuntimeType.QEMU_TCG -> throw IllegalStateException("QEMU per-instance rootfs provisioning is pending")
+                else -> {
+                    val targetRootfs = if (id == "default") defaultRootfs else AlpineRootfsManager(application, id)
+                    val installed = targetRootfs.install(MirrorRegistry.defaultOrder.map { it.alpineBaseUrl })
+                    if (!installed) throw IllegalStateException("failed to install Alpine rootfs for $id")
+                    targetRootfs.ensureRuntimeConfig()
+                    if (qemuActive) {
+                        qemu.close()
+                        qemuActive = false
+                    }
+                    pty.close()
+                    pty.rootfsPath = targetRootfs.path()
+                    val ok = pty.open()
+                    if (!ok) throw IllegalStateException("failed to open PRoot shell for $id")
+                    qemuActive = false
+                    ptyOpen = true
+                    activeInstanceId = id
+                    instances.updateStatus(id, "ready")
+                    "PRoot instance $id started"
+                }
             }
         }
     }
@@ -127,22 +140,17 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
     override fun stopInstance(instanceId: String?): OperationHandle {
         val id = instanceId ?: "default"
         return launch("stopInstance", "instance", id) {
-            when (id) {
-                "default" -> {
-                    pty.close(); ptyOpen = false
-                    instances.updateStatus("default", "stopped")
-                    "PRoot instance stopped"
-                }
-                "qemu-default" -> {
+            val inst = instances.get(id)
+            if (id == "qemu-default" || inst?.runtimeType == RuntimeType.QEMU_TCG) {
+                if (qemuActive) {
                     qemu.close(); qemuActive = false
-                    instances.updateStatus("qemu-default", "stopped")
-                    "QEMU instance stopped"
                 }
-                else -> {
-                    instances.updateStatus(id, "stopped")
-                    "Instance $id stopped"
-                }
+            } else if (activeInstanceId == id || id == "default") {
+                if (ptyOpen) pty.close()
+                ptyOpen = false
             }
+            instances.updateStatus(id, "stopped")
+            "Instance $id stopped"
         }
     }
 
@@ -150,14 +158,18 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
 
     override fun openSession(request: OpenSessionRequest?): OperationHandle {
         val op = operations.create("openSession", "session", "default")
-        qemuActive = false
-        val installed = rootfs.install(MirrorRegistry.defaultOrder.map { it.alpineBaseUrl })
+        if (qemuActive) {
+            qemu.close()
+            qemuActive = false
+        }
+        val installed = defaultRootfs.install(MirrorRegistry.defaultOrder.map { it.alpineBaseUrl })
         if (installed) {
-            rootfs.ensureRuntimeConfig()
-            pty.rootfsPath = rootfs.path()
+            defaultRootfs.ensureRuntimeConfig()
+            pty.rootfsPath = defaultRootfs.path()
         }
         val ok = pty.open()
         ptyOpen = ok
+        activeInstanceId = "default"
         instances.updateStatus("default", if (ok) "ready" else "error")
         operations.complete(op.id, if (ok) "PRoot session opened" else "PRoot open failed")
         stateVersion.incrementAndGet()
@@ -169,6 +181,7 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
         qemuActive = true
         pty.close()
         ptyOpen = false
+        activeInstanceId = "qemu-default"
         val ok = qemu.open()
         instances.updateStatus("qemu-default", if (ok) "ready" else "error")
         operations.complete(op.id, if (ok) "QEMU session opened" else "QEMU open failed")
@@ -178,12 +191,14 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
 
     override fun closeSession(sessionId: String?): OperationHandle {
         val op = operations.create("closeSession", "session", sessionId ?: "")
+        val wasQemu = qemuActive
+        val wasPty = ptyOpen
         pty.close()
         ptyOpen = false
         qemu.close()
         qemuActive = false
-        instances.updateStatus("default", "stopped")
-        instances.updateStatus("qemu-default", "stopped")
+        if (wasPty) instances.updateStatus(activeInstanceId, "stopped")
+        if (wasQemu) instances.updateStatus("qemu-default", "stopped")
         operations.complete(op.id, "Session closed")
         stateVersion.incrementAndGet()
         return OperationHandle(op.id)
@@ -203,19 +218,39 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
     }
 
     override fun migrateSession(sessionId: String?, targetInstanceId: String?, preference: String?): OperationHandle {
-        val op = operations.create("migrateSession", "session", sessionId ?: "")
-        executor.execute {
-            operations.fail(op.id, "MIGRATION_EXECUTOR_PENDING", "Session migration planner is implemented; filesystem/session transfer executor is pending")
-            stateVersion.incrementAndGet()
+        val sid = sessionId ?: ""
+        return launch("migrateSession", "session", sid) {
+            val targetId = targetInstanceId ?: throw IllegalArgumentException("targetInstanceId is null")
+            val sourceId = activeInstanceId.ifBlank { "default" }
+            val source = instances.get(sourceId) ?: throw IllegalArgumentException("unknown source instance: $sourceId")
+            val target = instances.get(targetId) ?: throw IllegalArgumentException("unknown target instance: $targetId")
+            val engine = when {
+                sid.startsWith("freehand") -> "freehand"
+                sid.startsWith("grok") -> "grok-build"
+                else -> "opencode"
+            }
+            migrationExecutor.migrate(
+                sessionId = sid.ifBlank { "session-${System.currentTimeMillis()}" },
+                engineId = engine,
+                source = source,
+                target = target,
+                preference = preference ?: "AUTO",
+                qemuRunning = qemuActive,
+                prootRunner = prootRunner,
+            ) { percent, label -> currentOperationId?.let { operations.progress(it, percent, label) } }
         }
-        return OperationHandle(op.id)
     }
+
+    @Volatile
+    private var currentOperationId: String? = null
 
     override fun installAgentPackage(packageId: String?, version: String?, runtimeType: String?): OperationHandle {
         val id = packageId ?: ""
         return launch("installAgentPackage", "package", id) {
             val rt = parseRuntimeType(runtimeType)
-            packages.install(rt, id, version).getOrThrow()
+            val inst = instances.get(if (rt == RuntimeType.PROOT) activeInstanceId else "qemu-default")
+            val rootfsOverride = if (rt == RuntimeType.PROOT) inst?.rootfsPath else null
+            packages.install(rt, id, version, qemuRunning = qemuActive, rootfsOverride = rootfsOverride).getOrThrow()
         }
     }
 
@@ -226,9 +261,9 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
             val inst = instances.get(id)
             val targetRoot = when {
                 inst != null && inst.runtimeType == RuntimeType.QEMU_TCG ->
-                    throw IllegalStateException("QEMU rootfs is not directly mounted; config projection is wired for PRoot instances")
+                    throw IllegalStateException("QEMU rootfs projection is not wired through this path")
                 inst != null -> inst.rootfsPath
-                else -> rootfs.path()
+                else -> defaultRootfs.path()
             }
             val written = configProjection.apply(targetRoot, id, agent, RuntimeType.PROOT, inst?.distro ?: "Alpine")
             "projected ${written.size} files: ${written.joinToString(",")}"
@@ -238,9 +273,25 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
     override fun provisionSsh(instanceId: String?, runtimeType: String?): OperationHandle {
         val id = instanceId ?: "default"
         return launch("provisionSsh", "ssh", id) {
-            val plan = sshRoutes.provision(id, parseRuntimeType(runtimeType))
-            val args = plan.hostForwardArguments.joinToString(" ")
-            "route ${plan.route.address}:${plan.route.hostPort} guestPort=${plan.sshdListenPort} $args".trim()
+            val rt = parseRuntimeType(runtimeType)
+            val inst = instances.get(id) ?: instances.get("default")
+            val plan = sshRoutes.provision(id, rt)
+            if (rt == RuntimeType.PROOT) {
+                val rootfs = inst?.rootfsPath ?: defaultRootfs.path()
+                var status = sshRoutes.configureProot(rootfs, plan)
+                if (File(rootfs, "usr/sbin/sshd").exists()) {
+                    val start = prootRunner.run(
+                        rootfs,
+                        "mkdir -p /run/sshd; ssh-keygen -A >/tmp/ssh-keygen.log 2>&1 || true; /usr/sbin/sshd -p ${plan.sshdListenPort} 2>/tmp/sshd.err || true; sleep 1; pidof sshd >/dev/null && echo SSHD_OK || { echo SSHD_FAIL; cat /tmp/sshd.err; }",
+                        30_000L,
+                    )
+                    status += "; " + start.getOrElse { "sshd start failed: ${it.message}" }.trim()
+                }
+                status
+            } else {
+                val args = plan.hostForwardArguments.joinToString(" ")
+                "route ${plan.route.address}:${plan.route.hostPort} guestPort=${plan.sshdListenPort} $args".trim()
+            }
         }
     }
 
@@ -262,7 +313,8 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
         root.put("sshRoutes", JSONArray(sshRoutes.statusJson()))
         root.put("snapshots", JSONArray(snapshots.listJson()))
         root.put("operations", operations.count())
-        resourceMonitor.latest(if (qemuActive) "qemu-default" else "default")?.let { sample ->
+        val activeId = if (qemuActive) "qemu-default" else activeInstanceId.ifBlank { "default" }
+        resourceMonitor.latest(activeId)?.let { sample ->
             root.put("resources", JSONObject().apply {
                 put("instanceId", sample.instanceId)
                 put("runtimeType", sample.runtimeType.name)
@@ -275,6 +327,7 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
                 put("timestampMs", sample.timestampMs)
             })
         }
+        root.put("activeInstanceId", activeId)
         root.put("qemuActive", qemuActive)
         root.put("stateVersion", stateVersion.get())
         return root.toString()
@@ -289,7 +342,7 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
                 targetId = targetId,
                 credentialPolicy = request?.credentialPolicy ?: "mask",
                 qemuRunning = qemuActive,
-            ).getOrThrow()
+            ) { percent, label -> currentOperationId?.let { operations.progress(it, percent, label) } }.getOrThrow()
             "${dto.id} ${dto.path}"
         }
     }
@@ -297,7 +350,9 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
     override fun restoreSnapshot(snapshotId: String?): OperationHandle {
         val id = snapshotId ?: ""
         return launch("restoreSnapshot", "snapshot", id) {
-            snapshots.restore(id, qemuActive).getOrThrow()
+            snapshots.restore(id, qemuActive) { percent, label ->
+                currentOperationId?.let { operations.progress(it, percent, label) }
+            }.getOrThrow()
         }
     }
 
@@ -346,10 +401,15 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
     private fun launch(type: String, targetType: String, targetId: String, block: () -> String): OperationHandle {
         val op = operations.create(type, targetType, targetId)
         executor.execute {
-            runCatching { block() }
-                .onSuccess { result -> operations.complete(op.id, "Completed", result) }
-                .onFailure { error -> operations.fail(op.id, "FAILED", error.message ?: error.javaClass.simpleName) }
-            stateVersion.incrementAndGet()
+            currentOperationId = op.id
+            try {
+                runCatching { block() }
+                    .onSuccess { result -> operations.complete(op.id, "Completed", result) }
+                    .onFailure { error -> operations.fail(op.id, "FAILED", error.message ?: error.javaClass.simpleName) }
+            } finally {
+                currentOperationId = null
+                stateVersion.incrementAndGet()
+            }
         }
         return OperationHandle(op.id)
     }

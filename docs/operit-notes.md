@@ -30,6 +30,19 @@
 - 设备排查记录强调清理旧日志、验证真实原生模块路径，避免旧错误污染诊断。
 - 来源：`docs/TODO/deepseek_harness_runtime_20260814/01_runtime_host.md`
 
+### Shizuku / Sui 连接与授权
+- 连接检查同时覆盖 `Shizuku.pingBinder()` 与 `Shizuku.getBinder().isBinderAlive`，缓存连接并定期确认 binder 仍存活。
+- 明确校验服务 UID 只能是 0 或 2000；不可用时保留具体错误文本（未安装、binder 为空、UID 异常等）。
+- 兼容 Sui 后端：未检测到 Shizuku 应用时，如果 binder 可用仍视为后端可用。
+- 内置 `shizuku.apk` 到 assets：提取到缓存目录，通过 `FileProvider` + `ACTION_VIEW` 拉起系统安装/更新界面，并做版本比较与缓存过期。
+- **重要边界**：Shizuku 用户服务运行在 UID 0 或 2000 的系统身份下，但不等于普通 Root shell；能力仍需逐项授权。
+- 来源：`core/tools/system/ShizukuAuthorizer.kt`、`core/tools/system/ShizukuInstaller.kt`、`ui/features/demo/wizards/ShizukuWizardCard.kt`
+
+### 对 Schlen Terminal 的落地补充
+- `ShizukuBridgePolicy` 在主开关关闭时直接拒绝所有能力；开启后要求 `AUTHORIZED` 状态、可信 UID（0/2000）以及逐能力 `GRANTED`。
+- 插件动态宿主与后续 Shizuku 桥接可以借鉴 Operit 的“安装向导 + 状态监听 + 明确错误文本 + 主开关默认关闭”结构。
+- 不建议直接复制 Operit 的 Shizuku 管理逻辑；保持本项目独立实现与最小权限默认值。
+
 ## 在 Schlen Terminal 的对应落地
 
 - `SharedAgentPackageInstaller` 使用退出码文件/成功标记判断安装结果，失败携带输出尾部。

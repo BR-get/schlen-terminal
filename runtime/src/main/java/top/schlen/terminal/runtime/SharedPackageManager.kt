@@ -1,15 +1,12 @@
 package top.schlen.terminal.runtime
 
 import android.content.Context
-import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
-import top.schlen.terminal.native_runtime.PtyNative
 import top.schlen.terminal.runtime.api.RuntimeType
 import top.schlen.terminal.runtime.api.SharedAgentPackageInstaller
 import top.schlen.terminal.runtime.api.SharedPackageInstallRequest
 import java.io.File
-import java.util.concurrent.CopyOnWriteArrayList
 
 data class BundledAgentPackage(
     val id: String,
@@ -25,8 +22,8 @@ class SharedPackageManager(
     private val nativeLibraryDir: String,
     private val rootfsPath: String,
 ) {
-    private val native = PtyNative.instance
-    private val log = CopyOnWriteArrayList<String>()
+    private val prootRunner = ProotCommandRunner(nativeLibraryDir)
+    private val qemuControl = QemuGuestControl(context)
 
     val catalog: List<BundledAgentPackage> = listOf(
         BundledAgentPackage(
@@ -66,13 +63,23 @@ class SharedPackageManager(
         return array.toString()
     }
 
-    fun install(runtimeType: RuntimeType, packageId: String, version: String?): Result<String> {
-        if (runtimeType != RuntimeType.PROOT) {
-            return Result.failure(IllegalArgumentException("QEMU package install is not wired through runtime yet"))
-        }
+    fun install(
+        runtimeType: RuntimeType,
+        packageId: String,
+        version: String?,
+        qemuRunning: Boolean = false,
+        rootfsOverride: String? = null,
+    ): Result<String> {
         val pkg = find(packageId, version)
             ?: return Result.failure(IllegalArgumentException("unknown package: $packageId"))
-        val rootfs = File(rootfsPath)
+        return when (runtimeType) {
+            RuntimeType.PROOT -> installProot(pkg, rootfsOverride ?: rootfsPath)
+            RuntimeType.QEMU_TCG -> installQemu(pkg, qemuRunning)
+        }
+    }
+
+    private fun installProot(pkg: BundledAgentPackage, targetRootfs: String): Result<String> {
+        val rootfs = File(targetRootfs)
         if (!rootfs.isDirectory) return Result.failure(IllegalStateException("PRoot rootfs not installed"))
         val installDir = File(rootfs, "root/.schlen-install").apply { mkdirs() }
         val staged = File(installDir, pkg.artifact)
@@ -81,13 +88,12 @@ class SharedPackageManager(
                 staged.outputStream().use { output -> input.copyTo(output) }
             }
         }.onFailure { return Result.failure(it) }
-
         val request = SharedPackageInstallRequest(
             packageId = pkg.id,
             packageVersion = pkg.version,
             artifactFileName = pkg.artifact,
             sha256 = pkg.sha256,
-            runtimeType = runtimeType,
+            runtimeType = RuntimeType.PROOT,
             instanceId = "default",
             packageTransferPath = "/root/.schlen-install/${pkg.artifact}",
             requiredRootfsPackages = pkg.requiredRootfsPackages,
@@ -95,44 +101,49 @@ class SharedPackageManager(
         val plan = SharedAgentPackageInstaller.plan(request).getOrElse { return Result.failure(it) }
         val installScript = File(installDir, "install.sh")
         installScript.writeText(plan.installScript)
-        val exitFile = File(installDir, "exit")
-        exitFile.delete()
-        val wrapper = File(installDir, "run.sh")
-        wrapper.writeText(
-            "#!/bin/sh\nsh /root/.schlen-install/install.sh\nrc=\$?\necho \$rc > /root/.schlen-install/exit\nexit \$rc\n",
-        )
-
-        val proot = File(nativeLibraryDir, "libproot.so")
-        val loader = File(nativeLibraryDir, "libproot_loader.so")
-        if (!proot.exists()) return Result.failure(IllegalStateException("libproot.so missing"))
-        val env = "HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin USER=root LOGNAME=root " +
-            (if (loader.exists()) "PROOT_LOADER=${loader.absolutePath} " else "")
-        val command = "$env${proot.absolutePath} -r ${rootfs.absolutePath} -b /proc -0 /bin/sh /root/.schlen-install/run.sh"
-        val buffer = StringBuilder()
-        val callback = PtyNative.OutputCallback { bytes ->
-            buffer.append(String(bytes))
-            if (buffer.length > 6000) buffer.delete(0, buffer.length - 4000)
-        }
-        val sessionId = native.nativeOpen(command, callback)
-        if (sessionId < 0) return Result.failure(IllegalStateException("failed to open installer PTY"))
-        try {
-            val deadline = System.currentTimeMillis() + 180_000L
-            while (!exitFile.exists() && System.currentTimeMillis() < deadline) {
-                Thread.sleep(250)
-            }
-            if (!exitFile.exists()) {
-                return Result.failure(IllegalStateException("package install timed out; tail=${buffer.takeLast(400)}"))
-            }
-            val rc = exitFile.readText().trim().toIntOrNull() ?: -1
-            val tail = buffer.toString().takeLast(600)
-            if (rc != 0) {
-                return Result.failure(IllegalStateException("install exit=$rc; tail=$tail"))
-            }
-            return Result.success(tail)
+        return try {
+            val result = prootRunner.run(rootfs.absolutePath, "sh /root/.schlen-install/install.sh", 180_000L)
+            result.map { it.takeLast(800) }
         } finally {
-            runCatching { native.nativeClose(sessionId) }
-            runCatching { wrapper.delete() }
             runCatching { installScript.delete() }
+            runCatching { staged.delete() }
+        }
+    }
+
+    private fun installQemu(pkg: BundledAgentPackage, qemuRunning: Boolean): Result<String> {
+        if (!qemuRunning) return Result.failure(IllegalStateException("start QEMU before installing packages into the guest"))
+        val share = qemuControl.shareDir
+        val staged = File(share, pkg.artifact)
+        runCatching {
+            context.assets.open(pkg.artifact).use { input ->
+                staged.outputStream().use { output -> input.copyTo(output) }
+            }
+            staged.setReadable(true, false)
+            staged.setWritable(true, true)
+        }.onFailure { return Result.failure(it) }
+        val request = SharedPackageInstallRequest(
+            packageId = pkg.id,
+            packageVersion = pkg.version,
+            artifactFileName = pkg.artifact,
+            sha256 = pkg.sha256,
+            runtimeType = RuntimeType.QEMU_TCG,
+            instanceId = "qemu-default",
+            packageTransferPath = "/tmp/${pkg.artifact}",
+            requiredRootfsPackages = pkg.requiredRootfsPackages,
+        )
+        val plan = SharedAgentPackageInstaller.plan(request).getOrElse { return Result.failure(it) }
+        val installScript = File(share, "install.sh")
+        installScript.writeText(plan.installScript)
+        installScript.setReadable(true, false)
+        val command = """
+            cp /mnt/schlenctl/${pkg.artifact} /tmp/${pkg.artifact} || exit 11
+            sh /mnt/schlenctl/install.sh
+        """.trimIndent()
+        return try {
+            qemuControl.run(command, 180_000L).map { it.takeLast(800) }
+        } finally {
+            runCatching { installScript.delete() }
+            runCatching { staged.delete() }
         }
     }
 }

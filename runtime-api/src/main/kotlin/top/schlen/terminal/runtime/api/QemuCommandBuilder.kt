@@ -11,6 +11,7 @@ class QemuCommandBuilder(
         sharedDir: String,
         sshHostPort: Int,
         initPath: String? = null,
+        controlDir: String? = null,
     ): List<String> {
         val resources = spec.config.resources
         val vcpus = resources.vcpus.coerceIn(1, 8)
@@ -30,6 +31,7 @@ class QemuCommandBuilder(
             "-device", "virtio-blk-device,drive=hd0",
             "-fsdev", "local,id=sdcard,path=$sharedDir,security_model=none",
             "-device", "virtio-9p-device,fsdev=sdcard,mount_tag=sdcard",
+            *controlArgs(controlDir),
             "-netdev", "user,id=net0,hostfwd=tcp:127.0.0.1:$sshHostPort-:22",
             "-device", "virtio-net-device,netdev=net0",
             "-display", "none",
@@ -37,6 +39,14 @@ class QemuCommandBuilder(
             "-monitor", "none",
             "-no-reboot",
             "-append", append,
+        )
+    }
+
+    private fun controlArgs(controlDir: String?): Array<String> {
+        if (controlDir.isNullOrBlank()) return emptyArray()
+        return arrayOf(
+            "-fsdev", "local,id=schlenctl,path=$controlDir,security_model=none",
+            "-device", "virtio-9p-device,fsdev=schlenctl,mount_tag=schlenctl",
         )
     }
 }

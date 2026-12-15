@@ -37,6 +37,18 @@ class OperationRegistry {
     }
 
     @Synchronized
+    fun progress(id: String, percent: Int, label: String): OperationDto? {
+        val old = operations[id] ?: return null
+        val updated = OperationDto(
+            old.id, old.type, old.targetType, old.targetId, "running", percent.coerceIn(0, 100), label,
+            old.createdAt, System.currentTimeMillis(), old.startedAt, 0L, old.requestedBy, old.idempotencyKey,
+            old.cancelRequested, old.errorCode, old.errorMessage, old.resumePayloadRef, old.resultRef, old.protocolVersion,
+        )
+        operations[id] = updated
+        return updated
+    }
+
+    @Synchronized
     fun fail(id: String, code: String, message: String): OperationDto? {
         val old = operations[id] ?: return null
         val now = System.currentTimeMillis()

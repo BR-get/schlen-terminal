@@ -24,3 +24,22 @@ data class ShizukuBridgeSettings(
     fun effectiveAvailability(environment: ShizukuEnvironment): ShizukuAvailability =
         if (!enabled) ShizukuAvailability.UNAVAILABLE else environment.availability
 }
+
+object ShizukuBridgePolicy {
+    fun isTrustedServerUid(uid: Int): Boolean = uid == 0 || uid == 2000
+
+    fun canUseCapability(
+        settings: ShizukuBridgeSettings,
+        environment: ShizukuEnvironment,
+        capability: ShizukuCapability,
+        capabilityState: ShizukuCapabilityState,
+    ): Boolean {
+        if (!settings.enabled) return false
+        if (environment.availability != ShizukuAvailability.AUTHORIZED) return false
+        if (environment.uid == null || !isTrustedServerUid(environment.uid)) return false
+        if (settings.requirePerCapabilityAuthorization) {
+            return capabilityState == ShizukuCapabilityState.GRANTED
+        }
+        return capabilityState != ShizukuCapabilityState.DENIED && capabilityState != ShizukuCapabilityState.ERROR
+    }
+}

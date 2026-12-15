@@ -51,6 +51,35 @@ class SshRouteTable {
     }
 
     @Synchronized
+    fun restore(
+        instanceId: String,
+        runtimeType: RuntimeType,
+        publicKeyRef: String,
+        hostPort: Int,
+        authorized: Boolean,
+        healthy: Boolean,
+    ): SshRoute {
+        remove(instanceId)
+        val port = if (hostPort in PORT_RANGE && hostPort !in usedPorts) {
+            usedPorts += hostPort
+            hostPort
+        } else {
+            allocatePort(null)
+        }
+        val route = SshRoute(
+            instanceId = instanceId,
+            runtimeType = runtimeType,
+            address = "127.0.0.1",
+            hostPort = port,
+            publicKeyRef = publicKeyRef,
+            authorized = authorized,
+            healthy = healthy,
+        )
+        routes[instanceId] = route
+        return route
+    }
+
+    @Synchronized
     fun setAuthorized(instanceId: String, authorized: Boolean): SshRoute? {
         val old = routes[instanceId] ?: return null
         val updated = old.copy(authorized = authorized)

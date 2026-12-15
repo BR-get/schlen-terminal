@@ -29,12 +29,19 @@ class SnapshotManager(private val context: Context) {
     )
 
     @Synchronized
-    fun create(type: String, targetId: String?, credentialPolicy: String, qemuRunning: Boolean): Result<SnapshotDto> {
+    fun create(
+        type: String,
+        targetId: String?,
+        credentialPolicy: String,
+        qemuRunning: Boolean,
+        onProgress: (Int, String) -> Unit = { _, _ -> },
+    ): Result<SnapshotDto> {
         val id = "snap-${System.currentTimeMillis()}"
         val dir = File(snapshotsDir, id)
         val now = System.currentTimeMillis()
         val normalizedType = type.ifBlank { "qemu-disk" }
         return runCatching {
+            onProgress(5, "preparing snapshot")
             dir.mkdirs()
             val entries = mutableListOf<SnapshotFileEntry>()
             val scope: SnapshotScope
@@ -51,7 +58,9 @@ class SnapshotManager(private val context: Context) {
                         if (!source.isFile) return@forEach
                         val dest = File(dir, "config/$rel")
                         dest.parentFile?.mkdirs()
-                        source.copyTo(dest, overwrite = true)
+                        val tmp = File(dest.absolutePath + ".tmp")
+                        source.copyTo(tmp, overwrite = true)
+                        if (!tmp.renameTo(dest)) { tmp.copyTo(dest, overwrite = true); tmp.delete() }
                         entries += SnapshotFileEntry("config/$rel", sha256(dest), dest.length(), false)
                     }
                 }
@@ -63,8 +72,12 @@ class SnapshotManager(private val context: Context) {
                     }
                     val disk = File(context.filesDir, "qemu/alpine-root.qcow2")
                     if (!disk.isFile) throw IllegalStateException("qemu disk image not found; start QEMU once first")
+                    onProgress(30, "copying qcow2 atomically")
                     val dest = File(dir, "disk.qcow2")
-                    disk.copyTo(dest, overwrite = true)
+                    val tmp = File(dir, "disk.qcow2.tmp")
+                    disk.copyTo(tmp, overwrite = true)
+                    if (!tmp.renameTo(dest)) { tmp.copyTo(dest, overwrite = true); tmp.delete() }
+                    onProgress(80, "hashing qcow2")
                     entries += SnapshotFileEntry("disk.qcow2", sha256(dest), dest.length(), false)
                     packageRefs += "qemu-alpine-rootfs"
                 }
@@ -85,9 +98,11 @@ class SnapshotManager(private val context: Context) {
             if (!plan.allowed) {
                 throw IllegalStateException("snapshot blocked: ${plan.blockers.joinToString("; ")}")
             }
+            onProgress(92, "writing manifest")
             val manifest = plan.manifest.copy(state = SnapshotState.COMPLETED)
             writeManifest(File(dir, "manifest.json"), manifest)
             registry.put(manifest)
+            onProgress(100, "snapshot completed")
             SnapshotDto(
                 id,
                 normalizedType,
@@ -102,15 +117,21 @@ class SnapshotManager(private val context: Context) {
     }
 
     @Synchronized
-    fun restore(snapshotId: String, qemuRunning: Boolean): Result<String> {
+    fun restore(
+        snapshotId: String,
+        qemuRunning: Boolean,
+        onProgress: (Int, String) -> Unit = { _, _ -> },
+    ): Result<String> {
         return runCatching {
+            onProgress(5, "reading manifest")
             val dir = File(snapshotsDir, snapshotId)
             val manifestFile = File(dir, "manifest.json")
             if (!manifestFile.isFile) throw IllegalArgumentException("snapshot not found: $snapshotId")
             val manifest = readManifest(manifestFile)
             val blockers = SnapshotPlanner.validateRestore(manifest, manifest.runtimeType, manifest.packageRefs.toSet())
             if (blockers.isNotEmpty()) throw IllegalStateException("restore blocked: ${blockers.joinToString("; ")}")
-            manifest.files.forEach { entry ->
+            val total = manifest.files.size.coerceAtLeast(1)
+            manifest.files.forEachIndexed { index, entry ->
                 val source = File(dir, entry.relativePath)
                 if (!source.isFile) throw IllegalStateException("snapshot file missing: ${entry.relativePath}")
                 if (sha256(source) != entry.sha256.lowercase()) {
@@ -127,10 +148,14 @@ class SnapshotManager(private val context: Context) {
                     }
                     else -> throw IllegalStateException("unsupported snapshot path: ${entry.relativePath}")
                 }
+                onProgress(10 + (index * 80 / total), "restoring ${entry.relativePath}")
                 dest.parentFile?.mkdirs()
-                source.copyTo(dest, overwrite = true)
+                val tmp = File(dest.absolutePath + ".restore.tmp")
+                source.copyTo(tmp, overwrite = true)
+                if (!tmp.renameTo(dest)) { tmp.copyTo(dest, overwrite = true); tmp.delete() }
             }
             registry.updateState(snapshotId, SnapshotState.RESTORED)
+            onProgress(100, "restore completed")
             "restored ${manifest.files.size} files from $snapshotId"
         }
     }
@@ -182,7 +207,9 @@ class SnapshotManager(private val context: Context) {
             put("state", manifest.state.name)
         }
         file.parentFile?.mkdirs()
-        file.writeText(obj.toString())
+        val tmp = File(file.absolutePath + ".tmp")
+        tmp.writeText(obj.toString())
+        if (!tmp.renameTo(file)) { tmp.copyTo(file, overwrite = true); tmp.delete() }
     }
 
     private fun readManifest(file: File): SnapshotManifest {
