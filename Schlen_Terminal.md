@@ -127,7 +127,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - APK 已打包 QEMU 二进制、15 个依赖库和 kernel/initramfs/qcow2 资源，构建体积约 112 MB。
 - 双引擎模型：`:runtime-api` 已加入 RuntimeType、Capabilities、InstanceSpec、SSH Route Table、ConfigStore、QemuCommandBuilder，并有纯 JVM 测试。
 - `:runtime-qemu` 已实现 `QemuSessionManager`：首次启动复制 kernel/initrd/qcow2 到 App 私有目录，通过 PTY 运行 `libqemu-system-aarch64.so`，使用 TCG/MTTCG、2 vCPU、1.5GB、virtio-blk、virtio-9p、user networking 与 hostfwd。
-- QEMU 真机验证已通过到 guest root shell：串口日志显示 `virtio_blk` 识别 `/dev/vda`、`EXT4-fs (vda): mounted filesystem`，并进入 Alpine shell `~ #`；当前通过 `init=/bin/sh` 启动，OpenRC 正常启动、网络/9p/Agent 运行与登录流程仍待验证。
+- QEMU 真机验证已通过到完整 guest 启动：Alpine 7.3.7-1-virt aarch64 内核、OpenRC sysinit、`/dev/ttyAMA0` 串口 login 提示、`SDCARD_9P=OK` 挂载 `/sdcard`、DHCP 获得 `10.0.2.15`，自检输出 `=== SCHLEN READY ===`。
 - 关键修复记录：使用新版 patchelf 0.19.3 重新打包动态库，重编 libfdt，并将 initramfs 补入 ext4 依赖模块。
 - Agent Registry 已记录 Grok Build / OpenCode 源码构建策略与 Freehand 已确认仓库、源码安装和配置路径。
 

@@ -10,7 +10,7 @@ class QemuCommandBuilder(
         diskPath: String,
         sharedDir: String,
         sshHostPort: Int,
-        initPath: String? = "/bin/sh",
+        initPath: String? = null,
     ): List<String> {
         val resources = spec.config.resources
         val vcpus = resources.vcpus.coerceIn(1, 8)

@@ -76,7 +76,7 @@ class QemuSessionManager(private val context: Context) {
             )
             val args = QemuCommandBuilder(qemu.absolutePath).build(
                 spec, kernel.absolutePath, initrd.absolutePath, disk.absolutePath,
-                "/sdcard", 22222, initPath = "/bin/sh",
+                "/sdcard", 22222,
             )
             val command = buildString {
                 append("LD_LIBRARY_PATH=").append(shellQuote(libDir.absolutePath))
@@ -133,6 +133,11 @@ class QemuSessionManager(private val context: Context) {
     private fun File.readTextOrNull(): String? = if (exists()) readText() else null
 
     companion object {
-        private const val ASSET_VERSION = "2"
+        private const val ASSET_VERSION = "8"
     }
 }
+
+
+
+
+
