@@ -194,6 +194,15 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
   - 真机测试同时修复了 `native-runtime` PTY 关闭仅终止 shell、导致 QEMU 子进程残留的问题：改为向 forkpty 子进程组发送 SIGTERM/SIGKILL；真机验证启动 QEMU 后点击“停止当前会话”，`libqemu-system-aarch64.so` 进程正常退出喵。
 - `BR-get/schlen-terminal` 远端 `main` 已推送；已从历史提交移除超过 GitHub 100 MB 限制的 `prebuilt/qemu/guest/alpine-root.qcow2`，原始完整历史保留在本地分支 `backup/full-history` 与备份 bundle `G:\project\schlen-repos\schlen-terminal-full-history.bundle`。
 
+### 4.2 Windows Runtime 引擎进展（2026-12-16）
+
+- `BR-get/winlator-app` `schlen/main`：`cf20012` 完成 Console-only 裁剪，移除 XServer、DXVK/VKD3D、Turnip/VirGL/Zink、Vortek、Gladio、游戏控制/虚拟桌面 UI、音频/MIDI 原生库与全部 APK 内运行时大资产；保留 Wine 10.10、Box64 0.4.4、glibc AArch64 RootFS、Wine Prefix 模板与 common DLL 复制逻辑，并新增最小管理 UI、`WinlatorRuntime` 与 `box64 + wine` 启动器。包名保留 `com.winlator`，因为 rootfs 内 ELF 解释器硬编码 `/data/data/com.winlator/files/rootfs/lib/ld-linux-aarch64.so.1`；裁剪后 debug APK 约 1.36 MiB（仅 `libwinlator.so` 与 `libzstd-jni`）喵。
+- `BR-get/winlator` `schlen/main`：`46d00b2` 移除 `vortek`、`gladio` 子模块引用，`app` 子模块指向 `winlator-app` 的 `cf20012`喵。
+- 真机 `519dbac8`（Android 17 / arm64）验证：`wine --version` -> `wine-10.10`；64 位 `wine cmd /c ver` -> `Microsoft Windows 10.0.19045`；32 位 WoW64 `wine C:\windows\syswow64\cmd.exe /c ver` -> `Microsoft Windows 10.0.19045`，均退出码 0喵。Box64 + Wine WoW64 已覆盖 x86_64 与 x86 CLI，无需 Box86。
+- `BR-get/schlen-assets`：`f64dbc9` 发布 `assets-v2`（assetSetVersion `2026.12.16-assets.2`），新增 `winlator-runtime` 资产组（6 个 artifact：`rootfs.tzst`、`box64-0.4.4.tzst`、`container_pattern.tzst`、`common_dlls.json`、`default.box64rc`、`env_vars.json`）；原 4 组 artifact URL 保持 `assets-v1`；Manifest 共 5 组 / 35 个 artifact，已与 Release 大小/摘要核对通过喵。
+- `BR-get/qemu` `schlen/main`：`814fcc6` 增加 `ANDROID_BUILD.md`，记录 QEMU 11.1.4、NDK r27、Termux 依赖、patchelf 0.19.3 与 15 个 native 产物的 SHA256；精确 configure flags/Termux 补丁/可复现构建脚本仍需补入喵。
+- ST 侧：`asset-manifest.json` 更新为 `assets-v2`，资产页新增 `winlator-runtime` 下载入口；`AssetStore` 改为按 `assetSetVersion` 比较内置与缓存 Manifest，自动清理旧版本缓存。真机 `519dbac8` 已验证 ST 资产页下载 `winlator-runtime` 6/6 通过喵。将 Winlator Console 运行时完全并入 ST APK 仍需解决 `/data/data/com.winlator/...` 硬编码解释器路径（patchelf 资产后处理或独立 `com.winlator` LGPL 模块方案），当前以独立裁剪模块验证喵。
+
 拆分前模块说明（历史记录）：
 
 当前实际模块：

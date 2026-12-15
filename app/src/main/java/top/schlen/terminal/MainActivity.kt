@@ -634,6 +634,7 @@ private fun PageBody(
                             ActionChip("下载 QEMU Guest Extras") { onEnsureAssetGroup("qemu-guest-extras") }
                             ActionChip("下载 Agent 共享包") { onEnsureAssetGroup("agent-packages") }
                             ActionChip("下载 OpenSSH 离线包") { onEnsureAssetGroup("openssh-offline") }
+                            ActionChip("下载 Windows Runtime 资产（Winlator RootFS/Box64）") { onEnsureAssetGroup("winlator-runtime") }
                             ActionChip("刷新远程 Manifest", onRefreshAssetManifest)
                             ActionChip("清理全部下载缓存") { onClearAssetCache("all") }
                             ActionChip("刷新状态", onRefresh)
