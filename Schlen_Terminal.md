@@ -127,6 +127,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - QEMU 真机验证通过：Alpine 7.3.7-1-virt aarch64 内核、OpenRC sysinit、`/dev/ttyAMA0` 串口 login、`SDCARD_9P=OK`、DHCP `10.0.2.15`、DNS `1.1.1.1/8.8.8.8` 外网访问、自检 `=== SCHLEN READY ===`；guest 内 `apk` 工具链、Python 3.14.11、Git 2.56.1、Node v26.15.0、npm 12.2.3、GCC 15.2.0 可用；通过 `adb forward tcp:22222` 与管理公钥 SSH 登录 root 成功。
 - 共享 FreeHand 通用包 `freehand-0.1.5-aarch64-musl-alpine.tar.zst`（SHA256 `bd410a1f76a272f6e8e57db751800844167c6fa9fb795ebe4edf59df797c43a6`）完成双 Runtime 验证：QEMU Alpine 与 PRoot Alpine 均通过 checksums、pip `--no-index --no-deps` 安装、`/usr/local/bin/freehand --help`、运行时提示词层单次追加；两端以 `openai-chat` + DeepSeek `deepseek-chat` 完成最小对话测试（密钥仅经环境变量/标准输入传入，未写入配置或仓库）。
 - PRoot 启动适配补充：容器命令显式设置 `HOME=/root`、`PATH`、`USER/LOGNAME=root`，rootfs 初始化确保 `/etc/resolv.conf` 存在，避免配置投影落到 Android 路径。
+- `PtySessionManager`、`AlpineRootfsManager`、`RuntimeServiceStub` 的 `HOME=/root`、`PATH` 与 `resolv.conf` 修复已通过 `:runtime:compileDebugKotlin`，并在 `519dbac8` 重打安装 APK 后完成应用内验证：PRoot 会话 `printenv HOME` 输出 `/root`、`which freehand` 输出 `/usr/local/bin/freehand`、`freehand --version` 输出 `freehand 0.1.5`、`/root/.freehand` 包含 `AGENTS.md` / `sessions` / `trace`。
 - 双引擎模型：`:runtime-api` 已加入 RuntimeType、Capabilities、InstanceSpec、SSH Route Table、ConfigStore、QemuCommandBuilder，并有纯 JVM 测试。
 - `:runtime-qemu` 已实现 `QemuSessionManager`：首次启动复制 kernel/initrd/qcow2 到 App 私有目录，通过 PTY 运行 `libqemu-system-aarch64.so`，使用 TCG/MTTCG、2 vCPU、1.5GB、virtio-blk、virtio-9p、user networking 与 hostfwd。
 - APK 已打包 QEMU 二进制、15 个依赖库和 kernel/initramfs/qcow2 资源，构建体积约 112 MB。
@@ -136,7 +137,6 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 ### 3.2 已写代码但需真机/实现继续验证
 
 - `tools/agent-packages/build_opencode_package.sh`（OpenCode `2.5.1`，固定 commit `216c0dd3…`，Bun 1.4.4，`linux-arm64-musl` 目标）与 `tools/agent-packages/build_grokbuild_package.sh`（Grok Build `1.0.45`，固定 commit `2bdd1d6a…`，Rust 1.94.0，`aarch64-unknown-linux-musl` 目标）已写完并通过 `bash -n`；尚未在远程节点实际产出包，也未在 PRoot/QEMU 验证。
-- `PtySessionManager`、`AlpineRootfsManager`、`RuntimeServiceStub` 的 `HOME=/root`、`PATH` 与 `resolv.conf` 修复已通过 `:runtime:compileDebugKotlin`，待重新打包 APK 后在真机应用内确认。
 - `prebuilt/agent-packages/` 的 FreeHand 产物还需接入 App 安装器与内置包选择逻辑。
 - `:runtime-api` 双引擎模型与纯 JVM 测试、`:runtime-qemu` 资产解包/PTY 会话管理仍在持续补齐管理能力。
 
