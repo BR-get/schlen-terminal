@@ -290,31 +290,59 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
                 ?: throw IllegalStateException("credential cannot be decrypted: ${record.refId}")
             val key = String(keyBytes)
             keyBytes.fill(0)
-            val envVar = when {
-                providerName.contains("deepseek") -> "DEEPSEEK_API_KEY"
-                providerName.contains("anthropic") -> "ANTHROPIC_API_KEY"
-                else -> "OPENAI_API_KEY"
-            }
-            val escaped = key.replace("'", "'\\''")
-            val envContent = "export $envVar='$escaped'\n"
+            val spec = top.schlen.terminal.runtime.api.EngineProviderConfig.spec(providerName)
+            val envContent = top.schlen.terminal.runtime.api.EngineProviderConfig.providerEnvContent(spec, key)
+            val opencode = top.schlen.terminal.runtime.api.EngineProviderConfig.openCodeOverlayJson(spec)
+            val grok = top.schlen.terminal.runtime.api.EngineProviderConfig.grokOverlayToml(spec)
             key.toCharArray().fill('\u0000')
             val id = instanceId?.takeIf { it.isNotBlank() } ?: activeInstanceId.ifBlank { "default" }
             val inst = instances.get(id)
+            val written = mutableListOf<String>()
             if (qemuActive && (inst == null || inst.runtimeType == RuntimeType.QEMU_TCG)) {
-                val shared = File(qemuControl.shareDir, "provider.env")
-                shared.writeText(envContent)
-                shared.setReadable(true, false)
-                qemuControl.run("mkdir -p /root/.schlen && cp /mnt/schlenctl/provider.env /root/.schlen/provider.env && chmod 600 /root/.schlen/provider.env", 30_000L).getOrThrow()
-                runCatching { shared.delete() }
-                "configured $envVar for QEMU guest"
+                val share = qemuControl.shareDir
+                val files = linkedMapOf(
+                    "provider.env" to envContent,
+                    "opencode-provider.json" to (opencode ?: ""),
+                    "grok-provider.toml" to (grok ?: ""),
+                )
+                files.forEach { (name, content) ->
+                    if (content.isNotEmpty()) {
+                        val f = File(share, name).apply { writeText(content) }
+                        f.setReadable(true, false)
+                    }
+                }
+                qemuControl.run(
+                    "mkdir -p /root/.schlen && cp /mnt/schlenctl/provider.env /root/.schlen/provider.env && chmod 600 /root/.schlen/provider.env" +
+                        (if (opencode != null) " && cp /mnt/schlenctl/opencode-provider.json /root/.schlen/opencode-provider.json" else "") +
+                        (if (grok != null) " && cp /mnt/schlenctl/grok-provider.toml /root/.schlen/grok-provider.toml" else ""),
+                    30_000L,
+                ).getOrThrow()
+                files.keys.forEach { name -> runCatching { File(share, name).delete() } }
+                written += "/root/.schlen/provider.env"
+                if (opencode != null) written += "/root/.schlen/opencode-provider.json"
+                if (grok != null) written += "/root/.schlen/grok-provider.toml"
+                "configured ${spec.envVar} for QEMU guest: ${written.joinToString(",")}"
             } else {
                 val rootfs = inst?.rootfsPath ?: defaultRootfs.path()
                 val dir = File(rootfs, "root/.schlen").apply { mkdirs() }
-                val file = File(dir, "provider.env")
-                file.writeText(envContent)
-                file.setReadable(true, true)
-                file.setWritable(true, true)
-                "configured $envVar for $id ($envVar)"
+                val envFile = File(dir, "provider.env")
+                envFile.writeText(envContent)
+                envFile.setReadable(true, true)
+                envFile.setWritable(true, true)
+                written += "/root/.schlen/provider.env"
+                if (opencode != null) {
+                    val f = File(dir, "opencode-provider.json")
+                    f.writeText(opencode)
+                    f.setReadable(true, true)
+                    written += "/root/.schlen/opencode-provider.json"
+                }
+                if (grok != null) {
+                    val f = File(dir, "grok-provider.toml")
+                    f.writeText(grok)
+                    f.setReadable(true, true)
+                    written += "/root/.schlen/grok-provider.toml"
+                }
+                "configured ${spec.envVar} for $id: ${written.joinToString(",")}"
             }
         }
     }
@@ -335,15 +363,7 @@ class RuntimeServiceStub(private val application: android.app.Application) : IRu
             val wrapper = File(inst.rootfsPath, "usr/local/bin/$bin")
             if (!wrapper.exists()) throw IllegalStateException("$bin is not installed in instance $id")
             val prov = (provider ?: "deepseek").lowercase()
-            val prefix = ". /root/.schlen/provider.env 2>/dev/null || true; "
-            val command = when (engine) {
-                "freehand" -> when {
-                    prov.contains("openai") -> prefix + "freehand --provider openai-chat --api-base https://api.openai.com/v1 --model gpt-4o-mini --api-key-env OPENAI_API_KEY"
-                    else -> prefix + "freehand --provider openai-chat --api-base https://api.deepseek.com/v1 --model deepseek-chat --api-key-env DEEPSEEK_API_KEY"
-                }
-                "opencode" -> prefix + "opencode"
-                else -> prefix + "grok"
-            }
+            val command = top.schlen.terminal.runtime.api.EngineProviderConfig.launchCommand(engine, prov)
             pty.write((command + "\n").toByteArray())
             "sent launch command: $bin on $id"
         }

@@ -9,6 +9,27 @@ import org.junit.Test
 
 class RuntimeFoundationsTest {
     @Test
+    fun engineProviderMappingsGeneratePerEngineConfig() {
+        val deep = EngineProviderConfig.spec("deepseek")
+        val env = EngineProviderConfig.providerEnvContent(deep, "test-key")
+        assertTrue(env.contains("DEEPSEEK_API_KEY"))
+        assertTrue(env.contains("OPENCODE_CONFIG=/root/.schlen/opencode-provider.json"))
+        assertTrue(env.contains("GROK_CONFIG_PATH=/root/.schlen/grok-provider.toml"))
+        val opencode = EngineProviderConfig.openCodeOverlayJson(deep)!!
+        assertTrue(opencode.contains("\"providers\""))
+        assertTrue(opencode.contains("@opencode/ai/providers/openai-compatible"))
+        assertTrue(opencode.contains("https://api.deepseek.com/v1"))
+        assertTrue(opencode.contains("schlen-deepseek/deepseek-chat"))
+        val grok = EngineProviderConfig.grokOverlayToml(deep)!!
+        assertTrue(grok.contains("[model.schlen-deepseek]"))
+        assertTrue(grok.contains("env_key = \"DEEPSEEK_API_KEY\""))
+        assertTrue(EngineProviderConfig.launchCommand("freehand", "deepseek").contains("--provider openai-chat"))
+        assertTrue(EngineProviderConfig.launchCommand("opencode", "openai").contains("opencode"))
+        assertTrue(EngineProviderConfig.launchCommand("grok-build", "openai").contains("grok"))
+        assertTrue(EngineProviderConfig.openCodeOverlayJson(EngineProviderConfig.spec("anthropic")) == null)
+    }
+
+    @Test
     fun configProjectionIsAppendOnlyAndIdempotent() {
         val context = RuntimePromptContext(
             instanceId = "i1",

@@ -48,6 +48,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.provider.Settings
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
@@ -264,6 +268,18 @@ class MainActivity : ComponentActivity() {
                         pendingOperationId = handle?.operationId ?: ""
                         actionText = "新建 QEMU 实例已提交：${pendingOperationId}"
                     },
+                    onRequestStoragePermission = {
+                        runCatching {
+                            if (Environment.isExternalStorageManager()) {
+                                actionText = "已拥有 /sdcard 访问权限"
+                            } else {
+                                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                                    .setData(Uri.parse("package:$packageName"))
+                                startActivity(intent)
+                                actionText = "请在设置中允许所有文件访问权限"
+                            }
+                        }.onFailure { actionText = "无法打开权限设置：${it.message}" }
+                    },
                 )
             }
         }
@@ -322,6 +338,7 @@ private fun SchlenApp(
     onCreateSession: () -> Unit,
     onDeleteLatestSnapshot: () -> Unit,
     onCreateQemuInstance: () -> Unit,
+    onRequestStoragePermission: () -> Unit,
 ) {
     var selected by remember { mutableStateOf(pages[1]) }
     Box(Modifier.fillMaxSize().background(SchlenColors.Night)) {
@@ -365,7 +382,7 @@ private fun SchlenApp(
                     onCreateInstance, onCreateSnapshot, onRestoreLatestSnapshot, onMigrateSession,
                     onInstallPackageToQemu, onStartLatestInstance, onStartDefaultInstance,
                     onSaveCredential, onConfigureProvider, onLaunchEngine, onCreateSession, onDeleteLatestSnapshot,
-                    onCreateQemuInstance,
+                    onCreateQemuInstance, onRequestStoragePermission,
                 )
                 CommandBar(commandInput, onCommandInput, onSendCommand)
             }
@@ -448,6 +465,7 @@ private fun PageBody(
     onCreateSession: () -> Unit,
     onDeleteLatestSnapshot: () -> Unit,
     onCreateQemuInstance: () -> Unit,
+    onRequestStoragePermission: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(top = 10.dp)) {
         Text(page.title, style = MaterialTheme.typography.headlineSmall, color = SchlenColors.Text)
@@ -519,6 +537,7 @@ private fun PageBody(
                             ActionChip("停止当前会话", onStopSession)
                             ActionChip("配置 PRoot SSH 路由") { onProvisionSsh("PROOT") }
                             ActionChip("配置 QEMU SSH 路由") { onProvisionSsh("QEMU_TCG") }
+                            ActionChip("授予 /sdcard 访问权限（QEMU 9p）", onRequestStoragePermission)
                         }
                         Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
                     }
@@ -574,8 +593,9 @@ private fun PageBody(
                             ActionChip("保存 DeepSeek Key") { onSaveCredential("deepseek") }
                             ActionChip("保存 OpenAI Key") { onSaveCredential("openai") }
                             ActionChip("保存 Anthropic Key") { onSaveCredential("anthropic") }
-                            ActionChip("配置 DeepSeek 到当前实例") { onConfigureProvider("freehand", "deepseek") }
-                            ActionChip("配置 OpenAI 到当前实例") { onConfigureProvider("openai", "openai") }
+                            ActionChip("配置 DeepSeek 到当前实例") { onConfigureProvider("all", "deepseek") }
+                            ActionChip("配置 OpenAI 到当前实例") { onConfigureProvider("all", "openai") }
+                            ActionChip("配置 Anthropic 到当前实例") { onConfigureProvider("all", "anthropic") }
                         }
                         Text("凭据经 Android Keystore AES-GCM 加密，环境文件只写入 rootfs /root/.schlen/provider.env（0600）。", color = SchlenColors.TextMuted)
                         Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
