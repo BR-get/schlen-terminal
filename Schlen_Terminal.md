@@ -239,6 +239,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - `docs/runtime.md`：PRoot、rootfs、PTY 与终端。
 - `docs/dual-runtime.md`：PRoot + QEMU TCG 双引擎已确认决策。
 - `docs/agent-runtime-policy.md`：共享 Agent 包、追加式提示词、FreeHand 非侵入约束与 Shizuku 总开关。
+- `docs/agent-package-format.md`：通用 Agent 包格式、manifest 与安装规则。
 - `docs/agents.md`：Engine Registry、Agent 配置与迁移。
 - `docs/plugins.md`：插件系统与 WorkBuddy2API-Hub。
 - `docs/workbuddy2api-plan.md`：WorkBuddy fork、prompt hook 与路由专项计划。
