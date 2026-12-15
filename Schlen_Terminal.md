@@ -128,6 +128,8 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - 共享 FreeHand 通用包 `freehand-0.1.5-aarch64-musl-alpine.tar.zst`（SHA256 `bd410a1f76a272f6e8e57db751800844167c6fa9fb795ebe4edf59df797c43a6`）完成双 Runtime 验证：QEMU Alpine 与 PRoot Alpine 均通过 checksums、pip `--no-index --no-deps` 安装、`/usr/local/bin/freehand --help`、运行时提示词层单次追加；两端以 `openai-chat` + DeepSeek `deepseek-chat` 完成最小对话测试（密钥仅经环境变量/标准输入传入，未写入配置或仓库）。
 - PRoot 启动适配补充：容器命令显式设置 `HOME=/root`、`PATH`、`USER/LOGNAME=root`，rootfs 初始化确保 `/etc/resolv.conf` 存在，避免配置投影落到 Android 路径。
 - `PtySessionManager`、`AlpineRootfsManager`、`RuntimeServiceStub` 的 `HOME=/root`、`PATH` 与 `resolv.conf` 修复已通过 `:runtime:compileDebugKotlin`，并在 `519dbac8` 重打安装 APK 后完成应用内验证：PRoot 会话 `printenv HOME` 输出 `/root`、`which freehand` 输出 `/usr/local/bin/freehand`、`freehand --version` 输出 `freehand 0.1.5`、`/root/.freehand` 包含 `AGENTS.md` / `sessions` / `trace`。
+- PRoot 启动命令已增加 `-b /proc`（修复 Bun 运行时读取 `/proc/self/exe` 失败），并在 `519dbac8` 重打安装 APK 后于应用终端验证 `opencode v2.5.1` 正常。
+- OpenCode `2.5.1` 与 Grok Build `1.0.45` 共享包完成双 Runtime 真机验证：PRoot Alpine 与 QEMU Alpine 均通过 SHA256、`install.sh`、`opencode v2.5.1` / `grok 1.0.45` 版本与帮助、提示词层单次追加；QEMU 侧因 guest 根盘仅 768 MB（可用 122 MB），验证时临时解压到 `/dev/shm` tmpfs。
 - 双引擎模型：`:runtime-api` 已加入 RuntimeType、Capabilities、InstanceSpec、SSH Route Table、ConfigStore、QemuCommandBuilder，并有纯 JVM 测试。
 - `:runtime-qemu` 已实现 `QemuSessionManager`：首次启动复制 kernel/initrd/qcow2 到 App 私有目录，通过 PTY 运行 `libqemu-system-aarch64.so`，使用 TCG/MTTCG、2 vCPU、1.5GB、virtio-blk、virtio-9p、user networking 与 hostfwd。
 - APK 已打包 QEMU 二进制、15 个依赖库和 kernel/initramfs/qcow2 资源，构建体积约 112 MB。
@@ -136,15 +138,16 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 
 ### 3.2 已写代码但需真机/实现继续验证
 
-- OpenCode `2.5.1`（固定 commit `216c0dd3…`，Bun 1.4.4，`linux-arm64-musl`）与 Grok Build `1.0.45`（固定 commit `2bdd1d6a…`，Rust 1.94.0，`aarch64-unknown-linux-musl`）共享包已在远程节点从源码编译完成并拉回 `prebuilt/agent-packages/`：OpenCode SHA256 `8e11c559…`（102.6 MB，musl 动态链接，目标 rootfs 需 `libstdc++`）；Grok Build SHA256 `03d7d7a2…`（75.9 MB，静态 musl，内嵌自编译 musl ripgrep 15.0.0）。两端待 `519dbac8` 重新连接后做 PRoot/QEMU 双 Runtime 真机安装验证。
+- OpenCode `2.5.1`（固定 commit `216c0dd3…`，Bun 1.4.4，`linux-arm64-musl`）与 Grok Build `1.0.45`（固定 commit `2bdd1d6a…`，Rust 1.94.0，`aarch64-unknown-linux-musl`）共享包已在远程节点从源码编译完成并拉回 `prebuilt/agent-packages/`：OpenCode SHA256 `8e11c559…`（102.6 MB，musl 动态链接，目标 rootfs 需 `libstdc++`）；Grok Build SHA256 `03d7d7a2…`（75.9 MB，静态 musl，内嵌自编译 musl ripgrep 15.0.0）。两端已在 `519dbac8` 完成 PRoot/QEMU 双 Runtime 真机安装验证。
 - 引擎构建脚本已补齐环境兼容：OpenCode 将 Bun 目录加入 `PATH` 以通过 postinstall；GrokBuild 自动生成 `sqlite-vec.c` 的 musl 兼容编译包装器、自动交叉编译 musl ripgrep 15.0.0，并导出 `GROK_TOOLS_BUNDLE_RG_PATH` / `GROK_SHELL_BUNDLE_RG_PATH`。
+- QEMU guest 根磁盘当前只有 768 MB（挂载 `/dev/vda` 738.4 MB，剩余约 122 MB），无法直接容纳 OpenCode / GrokBuild 解压后的 200 MB 级二进制；后续需扩容 qcow2 并 grow 文件系统，才能走正常 `/opt/schlen/packages` 实装。
 - `prebuilt/agent-packages/` 的 FreeHand 产物还需接入 App 安装器与内置包选择逻辑。
 - `:runtime-api` 双引擎模型与纯 JVM 测试、`:runtime-qemu` 资产解包/PTY 会话管理仍在持续补齐管理能力。
 
 ### 3.3 尚未实现
 
 - 统一 Runtime Manager、真实实例创建向导与多实例生命周期。
-- OpenCode / GrokBuild 通用包双 Runtime 真机验证。
+- QEMU guest 根磁盘扩容与 `prebuilt/agent-packages/` 的 App 安装器接入。
 - ConfigStore 实际文件同步、Agent 会话迁移执行器。
 - WorkBuddy2API-Hub fork 与 prompt hook 代码。
 - 插件动态加载宿主、真实 Shizuku SDK 调用。
@@ -256,7 +259,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 
 ## 9. 待确认事项
 
-1. OpenCode / GrokBuild 通用包已完成远程源码编译，待 PRoot/QEMU 双 Runtime 真机验证。
+1. QEMU guest 768 MB 根磁盘扩容方案与扩容后的 qcow2 资产版本更新。
 2. Freehand 其他 Provider 登录流程（ChatGPT / Anthropic / Copilot）和沙箱边界验证。
 3. 多实例 SSH 服务在 PRoot/QEMU 内的安装与端口映射细节。
 4. QEMU 与 PRoot 共享 `/sdcard` 时的权限和并发写入风险控制细节。
