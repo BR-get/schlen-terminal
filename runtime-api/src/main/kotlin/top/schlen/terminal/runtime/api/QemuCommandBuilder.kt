@@ -1,0 +1,37 @@
+package top.schlen.terminal.runtime.api
+
+class QemuCommandBuilder(
+    private val binaryPath: String,
+) {
+    fun build(
+        spec: InstanceSpec,
+        kernelPath: String,
+        initrdPath: String,
+        diskPath: String,
+        sharedDir: String,
+        sshHostPort: Int,
+    ): List<String> {
+        val resources = spec.config.resources
+        val vcpus = resources.vcpus.coerceIn(1, 8)
+        val memoryMb = resources.memoryMb.coerceIn(512, 16384)
+        return listOf(
+            binaryPath,
+            "-machine", "virt,accel=tcg",
+            "-accel", "tcg,thread=multi",
+            "-cpu", "cortex-a57",
+            "-smp", vcpus.toString(),
+            "-m", "${memoryMb}M",
+            "-kernel", kernelPath,
+            "-initrd", initrdPath,
+            "-drive", "file=$diskPath,if=none,id=hd0,format=qcow2",
+            "-device", "virtio-blk-device,drive=hd0",
+            "-fsdev", "local,id=sdcard,path=$sharedDir,security_model=none",
+            "-device", "virtio-9p-device,fsdev=sdcard,mount_tag=sdcard",
+            "-netdev", "user,id=net0,hostfwd=tcp:127.0.0.1:$sshHostPort-:22",
+            "-device", "virtio-net-device,netdev=net0",
+            "-nographic",
+            "-serial", "mon:stdio",
+            "-append", "console=ttyAMA0 root=/dev/vda rw",
+        )
+    }
+}

@@ -17,7 +17,7 @@ android {
 
     externalNativeBuild {
         cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
+            path = file("src2/main/cpp/CMakeLists.txt")
             version = "3.22.1"
         }
     }
@@ -26,3 +26,4 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
 }
+
