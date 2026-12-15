@@ -10,12 +10,12 @@
 | talloc | LGPL-3.0 | https://git.samba.org/?p=talloc.git | 静态编译进 PRoot 构建产物 | 需确认可重链接材料 |
 | vtfx | Apache-2.0 | 上游 vtfx（精确 URL/commit 待补） | `third_party/vtfx` 源码（9 模块） | 需补 NOTICE/来源 |
 | Unicode Character Database | Unicode License V3 | https://www.unicode.org/ | `third_party/vtfx/third_party_licenses/unicode/` | 已在 vtfx 目录内 |
-| QEMU | GPL-2.0（部分 LGPL-2.1+，逐文件核对中） | https://www.qemu.org/ | `prebuilt/qemu/arm64-v8a/*.so` | 源码/补丁/构建脚本待入 `BR-get/qemu` |
-| Alpine Linux Guest 运行时 | 多许可（逐包） | https://alpinelinux.org/ | `prebuilt/qemu/guest/*`（迁移到 `schlen-assets`） | 待导出逐包清单 |
+| QEMU | GPL-2.0（部分 LGPL-2.1+，逐文件核对中） | https://www.qemu.org/ | `prebuilt/qemu/arm64-v8a/*.so`（已迁入 `schlen-runtime`） | 构建材料已归档到 `BR-get/qemu` `android/`（23 个补丁、setjmp、ndk-bin、build-android.sh、config/configure 日志）；15 个 .so 的 SHA256 与构建节点一致；patchelf 精确命令待补喵 |
+| Alpine Linux Guest 运行时 | 多许可（逐包） | https://alpinelinux.org/ | `schlen-assets` `assets-v1` | 已从 `/lib/apk/db/installed` 导出 85 个包 / 27 种许可表达式，见 `docs/compliance/ALPINE_GUEST_PACKAGES.md` 与 `schlen-assets/ALPINE_GUEST_PACKAGES.md`喵 |
 | OpenSSH / Alpine openssh 包组 | SSH-OpenSSH 等（逐包见下表） | https://www.openssh.com/ + Alpine | `prebuilt/alpine-extra/openssh/*.apk`（迁移到 `schlen-assets`） | 逐包清单已生成 |
-| OpenCode | MIT | https://github.com/anomalyco/opencode | `prebuilt/agent-packages/opencode-2.5.1-*` | 包内 `licenses/OpenCode-LICENSE` |
-| Grok Build | Apache-2.0 | https://github.com/xai-org/grok-build | `prebuilt/agent-packages/grok-build-1.0.45-*` | 包内 `licenses/` 待确认 |
-| FreeHand | MIT | https://github.com/microsoft/FreeHand | `prebuilt/agent-packages/freehand-0.1.5-*` | 包内许可证待确认；源 commit 待固定 |
+| OpenCode | MIT | https://github.com/anomalyco/opencode | `schlen-assets` `agent-packages` | 包内 `licenses/OpenCode-LICENSE` 已确认存在喵 |
+| Grok Build | Apache-2.0 | https://github.com/xai-org/grok-build | `schlen-assets` `agent-packages` | 包内 `licenses/GrokBuild-LICENSE` 与 `GrokBuild-THIRD-PARTY-NOTICES` 已确认存在喵 |
+| FreeHand | MIT | https://github.com/microsoft/FreeHand | `schlen-assets` `agent-packages` | 包内 `licenses/FreeHand-LICENSE` 与 `FreeHand-THIRD_PARTY_NOTICES.md` 已确认存在；manifest source commit 固定为 `50ffa8842478ff61982d1b2b543fe8486412566c`（`v0.1.5` tag）喵 |
 | Martian Mono | SIL OFL-1.1 | https://github.com/evilmartians/mono | `app/src/main/res/font/martian_mono_*` | `app/src/main/assets/fonts/OFL.txt` |
 | Winlator | LGPL-2.1 | https://github.com/brunodev85/winlator | 计划 fork `BR-get/winlator` + `BR-get/winlator-app` | 阶段 D 处理 |
 | Wine | LGPL-2.1-or-later | https://www.winehq.org/ | Winlator 资产（Wine/rootfs/prefix） | 待解包核对版本 |
@@ -45,7 +45,7 @@
 ## 5. 待补充项
 
 - 生成 Gradle 依赖许可报告（AndroidX/Compose/Kotlin 等）喵。
-- 从 QEMU Guest 镜像导出 `/lib/apk/db/installed` 生成 Alpine 逐包许可清单喵。
-- 确认 Agent 共享包内 `licenses/` 文件实际存在并补齐缺失项喵。
-- 固定 FreeHand source commit/tarball SHA256 喵。
-- 为 QEMU、PRoot、talloc、vtfx、Winlator fork 建立完整源码发布与对应 tag/commit 记录喵。
+- ~~从 QEMU Guest 镜像导出 `/lib/apk/db/installed` 生成 Alpine 逐包许可清单~~（已完成，85 包/27 种表达式）喵。
+- ~~确认 Agent 共享包内 `licenses/` 文件实际存在~~（已完成）喵。
+- 固定 FreeHand source commit（已完成 `v0.1.5` 对应 commit）；源 tarball SHA256 与重建哈希核对仍可继续喵。
+- QEMU 构建材料已入 `BR-get/qemu`；PRoot、talloc、vtfx、Winlator fork 的源码发布/tag 记录已建立，仍可补充各自的 release 页面与材料说明喵。
