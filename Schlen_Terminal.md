@@ -190,6 +190,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
   - `AssetStore` 支持 Manifest 解析/缓存/远程刷新、`.part` 断点续传（HTTP Range）、SHA256 校验、缓存清理与可选 HTTPS 镜像前缀。
   - `SharedPackageManager`、`QemuSessionManager`、`provisionSsh` 已改为从 `agent-packages`、`qemu-guest`、`openssh-offline` 资产组按需下载，不再从 APK assets 读取运行时大资产。
   - AIDL 新增 `ensureAssetGroup`、`refreshAssetManifest`、`clearAssetCache`，概览 JSON 增加 `assets` 状态；App 新增“资产”页显示 Manifest 版本、组/文件进度、校验错误、许可证与来源链接喵。
+  - 2026-12-15 真机 `519dbac8` 验证通过：资产页下载 OpenSSH（17/17）、QEMU Guest（4/4）、QEMU Guest Extras（2/2）、Agent 共享包（6/6）；旧缓存哈希复核并重写标记；同大小字段篡改后触发 SHA 校验并重新下载恢复；远程 Manifest 刷新；清理全部缓存（46 文件）后重新下载；QEMU 从 `asset-store/qemu-guest` 复制 kernel/initramfs/rootfs 并启动、监听 `127.0.0.1:22222`；FreeHand 从缓存安装到 PRoot `default` 成功并生成 `.markers/freehand.installed`喵。
 - `BR-get/schlen-terminal` 远端 `main` 已推送；已从历史提交移除超过 GitHub 100 MB 限制的 `prebuilt/qemu/guest/alpine-root.qcow2`，原始完整历史保留在本地分支 `backup/full-history` 与备份 bundle `G:\project\schlen-repos\schlen-terminal-full-history.bundle`。
 
 拆分前模块说明（历史记录）：
