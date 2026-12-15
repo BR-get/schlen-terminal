@@ -181,8 +181,12 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
   - `libs/schlen-terminal-core`（`BR-get/schlen-terminal-core`）：`:terminal`；内嵌 `third_party/vtfx` 子模块。
 - 第三方 fork：`BR-get/proot`（`schlen/main` + 上游 `master`/tag）、`BR-get/vtfx`（`schlen/main` + 上游 `main`/tags）、`BR-get/talloc`（`schlen/main`，由 vendored 快照建立）。
 - 主仓当前树不再包含运行时大资产：QEMU guest、共享 Agent 包、openssh 离线包已移到 `G:\project\schlen-repos\schlen-assets-staging`，阶段 C 将发布到 `BR-get/schlen-assets` Releases 并实现 Manifest 按需下载。
-- `BR-get/qemu`、`BR-get/winlator`、`BR-get/winlator-app`、`BR-get/schlen-assets` 尚未创建，分别属于阶段 C/D。
-- `BR-get/schlen-terminal` 远端已创建；主仓本地 `main` 已提交拆分变更，因完整历史含超过 GitHub 100 MB 限制的 `prebuilt/qemu/guest/alpine-root.qcow2` 旧对象，远端推送暂缓，历史处理方式待确认。
+- 阶段 D 相关 fork 已创建：
+  - `BR-get/qemu`：基于 `qemu/qemu` `v11.1.4`，默认分支 `schlen/main`，保留上游分支与 tags。
+  - `BR-get/winlator`：基于 `brunodev85/winlator` `v11.3.0`，默认分支 `schlen/main`，上游 `main` 与 `v11.3.0` tag 保留；`app` 子模块指向 `BR-get/winlator-app` 的 `schlen/main`。
+  - `BR-get/winlator-app`：基于 `v11.3.0` 锁定的 App 提交 `a030f552`，默认分支 `schlen/main`。
+- `BR-get/schlen-assets` 尚未创建，属于阶段 C。
+- `BR-get/schlen-terminal` 远端 `main` 已推送；已从历史提交移除超过 GitHub 100 MB 限制的 `prebuilt/qemu/guest/alpine-root.qcow2`，原始完整历史保留在本地分支 `backup/full-history` 与备份 bundle `G:\project\schlen-repos\schlen-terminal-full-history.bundle`。
 
 拆分前模块说明（历史记录）：
 
