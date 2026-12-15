@@ -56,6 +56,7 @@ if [ "${ACTUAL_BUN}" != "${BUN_VERSION}" ]; then
   echo "OpenCode requires bun ${BUN_VERSION}, got ${ACTUAL_BUN} from ${BUN_BIN}" >&2
   exit 1
 fi
+export PATH="$(dirname "${BUN_BIN}"):${PATH}"
 
 export OPENCODE_TARGET="${TARGET}"
 (

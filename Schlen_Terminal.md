@@ -136,14 +136,15 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 
 ### 3.2 已写代码但需真机/实现继续验证
 
-- `tools/agent-packages/build_opencode_package.sh`（OpenCode `2.5.1`，固定 commit `216c0dd3…`，Bun 1.4.4，`linux-arm64-musl` 目标）与 `tools/agent-packages/build_grokbuild_package.sh`（Grok Build `1.0.45`，固定 commit `2bdd1d6a…`，Rust 1.94.0，`aarch64-unknown-linux-musl` 目标）已写完并通过 `bash -n`；尚未在远程节点实际产出包，也未在 PRoot/QEMU 验证。
+- OpenCode `2.5.1`（固定 commit `216c0dd3…`，Bun 1.4.4，`linux-arm64-musl`）与 Grok Build `1.0.45`（固定 commit `2bdd1d6a…`，Rust 1.94.0，`aarch64-unknown-linux-musl`）共享包已在远程节点从源码编译完成并拉回 `prebuilt/agent-packages/`：OpenCode SHA256 `8e11c559…`（102.6 MB，musl 动态链接，目标 rootfs 需 `libstdc++`）；Grok Build SHA256 `03d7d7a2…`（75.9 MB，静态 musl，内嵌自编译 musl ripgrep 15.0.0）。两端待 `519dbac8` 重新连接后做 PRoot/QEMU 双 Runtime 真机安装验证。
+- 引擎构建脚本已补齐环境兼容：OpenCode 将 Bun 目录加入 `PATH` 以通过 postinstall；GrokBuild 自动生成 `sqlite-vec.c` 的 musl 兼容编译包装器、自动交叉编译 musl ripgrep 15.0.0，并导出 `GROK_TOOLS_BUNDLE_RG_PATH` / `GROK_SHELL_BUNDLE_RG_PATH`。
 - `prebuilt/agent-packages/` 的 FreeHand 产物还需接入 App 安装器与内置包选择逻辑。
 - `:runtime-api` 双引擎模型与纯 JVM 测试、`:runtime-qemu` 资产解包/PTY 会话管理仍在持续补齐管理能力。
 
 ### 3.3 尚未实现
 
 - 统一 Runtime Manager、真实实例创建向导与多实例生命周期。
-- OpenCode / GrokBuild 通用包实际源码构建与双 Runtime 验证。
+- OpenCode / GrokBuild 通用包双 Runtime 真机验证。
 - ConfigStore 实际文件同步、Agent 会话迁移执行器。
 - WorkBuddy2API-Hub fork 与 prompt hook 代码。
 - 插件动态加载宿主、真实 Shizuku SDK 调用。
@@ -255,7 +256,7 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 
 ## 9. 待确认事项
 
-1. OpenCode / GrokBuild 通用包在远程构建节点的实际编译与双 Runtime 验证。
+1. OpenCode / GrokBuild 通用包已完成远程源码编译，待 PRoot/QEMU 双 Runtime 真机验证。
 2. Freehand 其他 Provider 登录流程（ChatGPT / Anthropic / Copilot）和沙箱边界验证。
 3. 多实例 SSH 服务在 PRoot/QEMU 内的安装与端口映射细节。
 4. QEMU 与 PRoot 共享 `/sdcard` 时的权限和并发写入风险控制细节。

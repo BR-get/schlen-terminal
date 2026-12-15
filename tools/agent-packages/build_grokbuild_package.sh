@@ -79,10 +79,41 @@ fi
 
 if [ -n "${MUSL_CC}" ]; then
   TARGET_ENV="aarch64_unknown_linux_musl"
-  export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="${MUSL_CC}"
-  export "CC_${TARGET_ENV}=${MUSL_CC}"
-  export "AR_${TARGET_ENV}=${MUSL_CC%gcc}ar"
-  echo "CROSS_CC=${MUSL_CC}"
+  if [ -n "${GROKBUILD_MUSL_AR:-}" ]; then
+    MUSL_AR="${GROKBUILD_MUSL_AR}"
+  elif [ "${MUSL_CC%gcc}" != "${MUSL_CC}" ]; then
+    MUSL_AR="${MUSL_CC%gcc}ar"
+  else
+    MUSL_AR="$(dirname "${MUSL_CC}")/aarch64-linux-musl-ar"
+  fi
+  WRAP_DIR="${WORK}/tools"
+  mkdir -p "${WRAP_DIR}"
+  cat > "${WRAP_DIR}/musl-u-int-compat.h" <<'EOF'
+#include <stdint.h>
+typedef uint8_t u_int8_t;
+typedef uint16_t u_int16_t;
+typedef uint32_t u_int32_t;
+typedef uint64_t u_int64_t;
+EOF
+  cat > "${WRAP_DIR}/musl-cc" <<EOF
+#!/bin/sh
+need_compat=0
+for arg in "\$@"; do
+  case "\$arg" in
+    *sqlite-vec.c) need_compat=1 ;;
+  esac
+done
+if [ "\$need_compat" = "1" ]; then
+  exec "${MUSL_CC}" -include "${WRAP_DIR}/musl-u-int-compat.h" "\$@"
+else
+  exec "${MUSL_CC}" "\$@"
+fi
+EOF
+  chmod +x "${WRAP_DIR}/musl-cc"
+  export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="${WRAP_DIR}/musl-cc"
+  export "CC_${TARGET_ENV}=${WRAP_DIR}/musl-cc"
+  export "AR_${TARGET_ENV}=${MUSL_AR}"
+  echo "CROSS_CC=${MUSL_CC} AR=${MUSL_AR}"
 elif command -v cargo-zigbuild >/dev/null 2>&1 && command -v zig >/dev/null 2>&1; then
   BUILD_CMD=(cargo zigbuild)
   echo "CROSS_CC=zig"
@@ -90,6 +121,21 @@ else
   echo "No aarch64-linux-musl cross compiler found." >&2
   echo "Install aarch64-linux-musl-gcc or zig + cargo-zigbuild, or set GROKBUILD_MUSL_CC." >&2
   exit 1
+fi
+
+if [ -z "${GROKBUILD_RG_PATH:-}" ] && [ -n "${MUSL_CC}" ]; then
+  RG_ROOT="${CACHE_DIR}/ripgrep-15.0.0-${TARGET}"
+  RG_BIN="${RG_ROOT}/bin/rg"
+  if [ ! -x "${RG_BIN}" ]; then
+    echo "Building musl ripgrep 15.0.0 for ${TARGET}..."
+    CARGO_TARGET_DIR="${WORK}/ripgrep-target" cargo install ripgrep --version 15.0.0 --locked --target "${TARGET}" --root "${RG_ROOT}"
+  fi
+  GROKBUILD_RG_PATH="${RG_BIN}"
+fi
+
+if [ -n "${GROKBUILD_RG_PATH:-}" ]; then
+  export GROK_TOOLS_BUNDLE_RG_PATH="${GROKBUILD_RG_PATH}"
+  export GROK_SHELL_BUNDLE_RG_PATH="${GROKBUILD_RG_PATH}"
 fi
 
 if [ -n "${OPENSSL_DIR:-}" ]; then

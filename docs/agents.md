@@ -79,9 +79,14 @@ Design skeleton using verified upstream configuration facts.
 - Grok Build `1.0.45` (`https://github.com/xai-org/grok-build`) is Rust/Apache-2.0 with Rust `1.94.0`; `.cargo/config.toml` already defines `aarch64-unknown-linux-musl`; binary crate `xai-grok-pager-bin` outputs `xai-grok-pager`.
 - Grok Build global home rules: `$GROK_HOME/rules/*.md` (default `~/.grok/rules/`), always scanned.
 
+## Built packages (remote source build, 2026-12-15)
+
+- OpenCode `2.5.1` package built: `prebuilt/agent-packages/opencode-2.5.1-aarch64-musl-alpine.tar.zst`, SHA256 `8e11c559cf02836831ea4d4c576d35dda20647cffbd75fef4c8fa3af014fe5f1`; musl dynamic binary requiring `libstdc++.so.6` in target rootfs.
+- Grok Build `1.0.45` package built: `prebuilt/agent-packages/grok-build-1.0.45-aarch64-musl-alpine.tar.zst`, SHA256 `03d7d7a2bd93ef2f733d88700c461dc98af8b524fc605c33f8529da1aae5554b`; statically linked musl binary with embedded musl ripgrep 15.0.0.
+
 ## Open issues
 
-- Build and validate OpenCode and Grok Build shared packages on the remote builder, then verify both in PRoot Alpine and QEMU Alpine.
+- Verify OpenCode and Grok Build built packages in PRoot Alpine and QEMU Alpine on-device when `519dbac8` is reconnected.
 - Verify remaining Freehand provider login flows and sandbox boundaries.
 - Define migration manifest and credential reference format.
 - Define per-engine hot-switch capability matrix after device testing.

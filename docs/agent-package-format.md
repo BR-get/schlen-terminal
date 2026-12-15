@@ -80,7 +80,12 @@ Minimum fields:
 - Toolchain: Bun `1.4.4`; upstream `packages/cli` build with `OPENCODE_TARGET=linux-arm64-musl` and `--skip-web-ui`.
 - Output artifact: `dist/cli-linux-arm64-musl/bin/opencode`, installed as `/usr/local/bin/opencode` wrapper plus `opencode2` symlink.
 - Prompt layer uses OpenCode's global instructions file: `~/.config/opencode/AGENTS.md`.
-- Status: script syntax-checked only; package not built or validated on device yet.
+- Built package: `prebuilt/agent-packages/opencode-2.5.1-aarch64-musl-alpine.tar.zst`.
+  - SHA256: `8e11c559cf02836831ea4d4c576d35dda20647cffbd75fef4c8fa3af014fe5f1` (102,603,554 bytes).
+  - Artifact: AArch64 ELF, interpreter `/lib/ld-musl-aarch64.so.1`, NEEDED `libstdc++.so.6` and `libc.musl-aarch64.so.1`.
+  - Target Alpine rootfs must provide `libstdc++` (Alpine packages `libstdc++`/`libgcc`) before launching.
+  - Build notes: Bun 1.4.4 must be on `PATH` for postinstall; `--skip-web-ui` produces a headless CLI without embedded Rune Web UI assets.
+- Status: built from source on the remote builder; PRoot/QEMU device validation pending phone reconnect.
 
 ## GrokBuild
 
@@ -91,7 +96,12 @@ Minimum fields:
 - Build: `cargo build --locked --release --target aarch64-unknown-linux-musl -p xai-grok-pager-bin`, using `aarch64-linux-musl-gcc` or `cargo zigbuild`; `protoc` 29.3 is downloaded or supplied via `PROTOC`.
 - Output artifact: `target/aarch64-unknown-linux-musl/release/xai-grok-pager`, installed as `/usr/local/bin/grok`.
 - Prompt layer uses Grok Build's always-scanned home rules directory: `~/.grok/rules/schlen-runtime-context.md`.
-- Status: script syntax-checked only; package not built or validated on device yet.
+- Built package: `prebuilt/agent-packages/grok-build-1.0.45-aarch64-musl-alpine.tar.zst`.
+  - SHA256: `03d7d7a2bd93ef2f733d88700c461dc98af8b524fc605c33f8529da1aae5554b` (75,890,470 bytes).
+  - Artifact: AArch64 ELF, statically linked musl, embedded self-compiled musl ripgrep 15.0.0.
+  - Build notes: `sqlite-vec` 0.1.7-alpha.2 needs BSD `u_int*_t` aliases under musl, handled by a build-time compiler wrapper injecting a compat header only for `sqlite-vec.c`; `xai-grok-tools` and `xai-grok-shell` need `GROK_TOOLS_BUNDLE_RG_PATH` / `GROK_SHELL_BUNDLE_RG_PATH`, auto-supplied by building musl ripgrep 15.0.0.
+  - Git dependencies `async-openai` and `nucleo` are pinned in `Cargo.lock`; local mirrors can be wired through `GIT_CONFIG_GLOBAL` when GitHub is slow.
+- Status: built from source on the remote builder; PRoot/QEMU device validation pending phone reconnect.
 
 ## Common package rules
 
