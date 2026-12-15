@@ -304,9 +304,18 @@ class MainActivity : ComponentActivity() {
                         actionText = "Windows Runtime 准备已提交：$pendingOperationId"
                     },
                     onOpenWindowsConsole = { command ->
+                        runCatching {
+                            startActivity(
+                                Intent()
+                                    .setComponent(android.content.ComponentName("com.winlator", "com.winlator.bridge.BridgeActivity"))
+                                    .putExtra("command", command)
+                                    .putExtra("port", 28765)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
                         val handle = runtime.openWindowsConsole(command)
                         pendingOperationId = handle?.operationId ?: ""
-                        actionText = "Windows CMD 启动已提交：$pendingOperationId"
+                        actionText = "Windows CMD Bridge 启动已提交：$pendingOperationId"
                     },
                 )
             }
@@ -645,15 +654,15 @@ private fun PageBody(
                     "Windows" -> {
                         Text("Windows Runtime（LGPL Winlator Console 模块，Wine 10.10 + Box64 + glibc RootFS）", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            ActionChip("下载 Winlator ST 资产组（assets-v3）") { onEnsureAssetGroup("winlator-runtime-st") }
-                            ActionChip("准备 Windows Runtime（提取 RootFS/创建 Wine Prefix）", onPrepareWindowsRuntime)
-                            ActionChip("启动交互式 CMD（PTY）") { onOpenWindowsConsole("wine cmd") }
+                            ActionChip("下载 Winlator Runtime 资产（assets-v2）") { onEnsureAssetGroup("winlator-runtime") }
+                            ActionChip("准备 Windows Runtime（同步共享资产并绑定 Runtime）", onPrepareWindowsRuntime)
+                            ActionChip("启动交互式 CMD（PTY Bridge）") { onOpenWindowsConsole("wine cmd") }
                             ActionChip("启动 32-bit CMD（WoW64）") { onOpenWindowsConsole("wine C:\\windows\\syswow64\\cmd.exe") }
                             ActionChip("运行 wine --version") { onOpenWindowsConsole("wine --version") }
                             ActionChip("停止当前会话", onStopSession)
                             ActionChip("刷新状态", onRefresh)
                         }
-                        Text("启动后切换到“终端”页即可交互输入 CMD 命令；CMD 输出经 ST PTY 进入终端喵。", color = SchlenColors.TextMuted)
+                        Text("由 com.winlator Runtime APK 提供 ConsoleBridgeService；启动后切换到“终端”页即可交互输入 CMD 命令喵。", color = SchlenColors.TextMuted)
                         Text(summarizeWindows(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
                     }
                     "资产" -> {
@@ -779,22 +788,15 @@ private fun summarizeWindows(json: String): String {
         val sb = StringBuilder()
         val windows = root.optJSONObject("windowsRuntime")
         if (windows != null) {
-            sb.appendLine("Winlator Runtime prepared=${windows.optBoolean("prepared")} · assetDir=${windows.optString("assetDir")}")
-            val containers = windows.optJSONArray("containers") ?: JSONArray()
-            sb.append("Containers (${containers.length()}):")
-            for (i in 0 until containers.length()) {
-                val c = containers.getJSONObject(i)
-                sb.append("\n- #${c.optInt("id")} ${c.optString("name")}")
-            }
-            sb.appendLine()
+            sb.appendLine("Winlator Runtime bridgeBound=${windows.optBoolean("companionBound")} · sharedAssetDir=${windows.optString("assetDir")}")
             val err = windows.optString("error")
             if (err.isNotBlank()) sb.appendLine("error: $err")
         }
         val groups = root.optJSONObject("assets")?.optJSONArray("groups") ?: JSONArray()
         for (i in 0 until groups.length()) {
             val g = groups.getJSONObject(i)
-            if (g.optString("id") == "winlator-runtime-st") {
-                sb.appendLine("asset group winlator-runtime-st: ${g.optString("state")} ${g.optInt("verifiedArtifacts")}/${g.optInt("totalArtifacts")} ${g.optLong("verifiedBytes")}/${g.optLong("totalBytes")} bytes")
+            if (g.optString("id") == "winlator-runtime") {
+                sb.appendLine("asset group winlator-runtime: ${g.optString("state")} ${g.optInt("verifiedArtifacts")}/${g.optInt("totalArtifacts")} ${g.optLong("verifiedBytes")}/${g.optLong("totalBytes")} bytes")
             }
         }
         sb.toString()
