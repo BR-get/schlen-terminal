@@ -318,3 +318,25 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 4. QEMU 与 PRoot 共享 `/sdcard` 时的权限和并发写入风险控制细节。
 5. QEMU 编译产物、依赖库许可证清单及本地自用边界记录。
 6. ConfigStore 实际投影到 App 内各实例、以及跨 Runtime 迁移的落地细节。
+
+## 10. 当前未完成与下一步（2026-12-17）
+
+### 10.1 Winlator / Windows Runtime（高优先级）
+- 已完成：`winlator-app` Console-only 裁剪（`c22b283`）、`winlator` 根仓更新（`6a9b9bf`）、`schlen-runtime` LGPL 模块与资产 `winlator-runtime` / `winlator-runtime-st`、ST Windows 管理页与资产下载/准备流程；独立 `com.winlator` App 真机已验证 `wine-10.10`、64 位 `cmd /c ver`、32 位 WoW64 `cmd /c ver`喵。
+- 当前阻塞：ST `targetSdk 37` 的 W^X/SELinux 禁止直接执行 app 私有目录中的 rootfs ELF；PRoot + Box64 + Winlator Wine 在 PE 加载阶段崩溃（标准 Termux PRoot 5.1.107.105 亦复现）；MIUI `WakePathChecker` 拦截 ST 绑定 `com.winlator` Service；loopback Socket 跨 UID 连接被拒喵。
+- 首选方向：按 ST `:runtime` 实际执行模型继续改 Winlator——将 aarch64 启动入口（Box64/launcher）放入 `nativeLibraryDir` 或由 `:runtime` 原生库调用，改造 Winlator Wine/glibc 的硬编码 rootfs 路径为动态路径（当前 162 个文件含 `/data/data/com.winlator/files/rootfs`），并解决 Box64/Wine 虚拟机兼容；companion APK 仅作为回退喵。
+- 待补：ST 终端内交互 CMD（当前仅独立 App 可用）；PowerShell 资产组与真机验证喵。
+
+### 10.2 Shizuku（重要执行通道，高优先级）
+- 现状：`schlen-agent/shizuku-bridge` 为骨架；Shizuku 总开关默认关闭，尚未接入真实 Shizuku SDK、授权流程与执行策略喵。
+- 价值：可通过 Shizuku 的 shell/root 权限或 UserService 执行命令/启动服务，作为绕过 ST `untrusted_app` W^X 与 MIUI 跨应用启动限制的执行通道；需验证并实现真实绑定、权限申请、能力白名单与审计日志喵。
+- 下一步：接入真实 Shizuku 依赖与 `Shizuku.pingBinder()`/权限请求；实现受控命令执行与 Windows Runtime 启动桥接；保留总开关默认关闭喵。
+
+### 10.3 WorkBuddy2API-Hub / wb-proxy（第一插件目标）
+- 尚未实现；已有设计文档 `docs/workbuddy2api-plan.md`、`docs/plugins.md`喵。
+- 待做：WorkBuddy fork/API 兼容层、prompt hook 与路由、插件 manifest/能力声明、与 ST Provider/插件宿主接线及测试喵。
+
+### 10.4 其他遗留
+- QEMU：`BR-get/qemu` 已归档构建补丁/日志/脚本与 15 个 `.so` 的 SHA256；`patchelf` 精确命令序列未恢复，需在远程节点做干净重编与 SHA256 对比（禁止本地重编）喵。
+- `schlen-assets`：Alpine guest 85 包 / 27 种许可表达式已导出；各包源码获取与缺失许可证全文待补；FreeHand 源 tarball 校验待补喵。
+- PRoot sshd 在 Android seccomp 下 `Bad system call` 待处理；MCP matdisk 实例按“先暂停、不释放不删除”处理（需要时再开启）喵。
