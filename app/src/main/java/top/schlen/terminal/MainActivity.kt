@@ -619,6 +619,8 @@ private fun PageBody(
                         val permissionStore = remember { PluginPermissionStore(pluginContext) }
                         val planner = remember { PluginRuntimePlanner(permissionStore) }
                         val providerStore = remember { ProviderRegistryStore(pluginContext) }
+                        val runtimeConnection = remember { RuntimeConnection.get(pluginContext) }
+                        var pluginAction by remember { mutableStateOf("") }
                         val plugins = remember(pluginRefresh) { pluginRepo.scan() }
                         val registeredProviders = remember(permissionRefresh, pluginRefresh) { providerStore.list() }
                         Text("插件由 schlen-plugin.json 描述，应用不内置插件逻辑", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
@@ -689,9 +691,31 @@ private fun PageBody(
                                         Text("授权 PROVIDER_REGISTRY 并启用插件后自动注册到 Provider Registry", color = SchlenColors.TextMuted)
                                     }
                                 }
+                                val runtimeState = pluginRuntimeState(overviewText, manifest.id)
+                                val pluginRunning = runtimeState?.optBoolean("running") == true
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    ActionChip("启动插件") {
+                                        val handle = runtimeConnection.startPlugin(manifest.id)
+                                        pluginAction = "启动插件已提交：${handle?.operationId ?: "失败"}"
+                                    }
+                                    ActionChip("停止插件") {
+                                        val handle = runtimeConnection.stopPlugin(manifest.id)
+                                        pluginAction = "停止插件已提交：${handle?.operationId ?: "失败"}"
+                                    }
+                                }
+                                val runtimePid = runtimeState?.optInt("pid", 0) ?: 0
+                                Text(
+                                    "插件运行：${runtimeState?.optString("state") ?: "stopped"}${if (runtimePid > 0) " · pid=$runtimePid" else ""}",
+                                    color = if (pluginRunning) SchlenColors.Secondary else SchlenColors.TextMuted,
+                                )
+                                if (pluginAction.isNotBlank()) Text(pluginAction, color = SchlenColors.TextMuted)
                                 val managementUrl = plan.managementUrl
                                 if (managementUrl != null) {
-                                    ActionChip("打开 WebView 管理（需插件服务运行）") { pluginWebUrl = managementUrl }
+                                    if (pluginRunning) {
+                                        ActionChip("打开 WebView 管理") { pluginWebUrl = managementUrl }
+                                    } else {
+                                        Text("启动插件并通过 /health 后启用 WebView 管理", color = SchlenColors.TextMuted)
+                                    }
                                 }
                             }
                         }
@@ -699,25 +723,51 @@ private fun PageBody(
                             Text("已注册 Provider：${registeredProviders.joinToString { "${it.providerId}@${it.baseUrl}" }}", color = SchlenColors.Secondary, style = MaterialTheme.typography.bodySmall)
                         }
                         pluginWebUrl?.let { url ->
-                            androidx.compose.ui.window.Dialog(onDismissRequest = { pluginWebUrl = null }) {
+                            androidx.compose.ui.window.Dialog(
+                                onDismissRequest = { pluginWebUrl = null },
+                                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+                            ) {
                                 Column(
-                                    Modifier.fillMaxWidth().height(620.dp).background(SchlenColors.Panel).padding(8.dp),
+                                    Modifier.fillMaxSize().background(SchlenColors.Panel).padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(url, color = SchlenColors.Text, modifier = Modifier.weight(1f))
-                                        ActionChip("关闭") { pluginWebUrl = null }
+                                        Text(url, color = SchlenColors.Text, modifier = Modifier.weight(1f), maxLines = 1)
+                                        Text(
+                                            "关闭",
+                                            color = SchlenColors.Secondary,
+                                            modifier = Modifier
+                                                .selectable(true, role = Role.Button) { pluginWebUrl = null }
+                                                .background(SchlenColors.PanelSoft)
+                                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        )
                                     }
                                     androidx.compose.ui.viewinterop.AndroidView(
                                         factory = { ctx ->
                                             android.webkit.WebView(ctx).apply {
+                                                setBackgroundColor(android.graphics.Color.rgb(18, 20, 28))
                                                 settings.javaScriptEnabled = true
                                                 settings.domStorageEnabled = true
-                                                webViewClient = android.webkit.WebViewClient()
+                                                settings.useWideViewPort = true
+                                                settings.loadWithOverviewMode = true
+                                                webViewClient = object : android.webkit.WebViewClient() {
+                                                    override fun onPageStarted(view: android.webkit.WebView?, pageUrl: String?, favicon: android.graphics.Bitmap?) {
+                                                        android.util.Log.i("SchlenWebView", "start $pageUrl")
+                                                    }
+                                                    override fun onPageFinished(view: android.webkit.WebView?, pageUrl: String?) {
+                                                        android.util.Log.i("SchlenWebView", "finish $pageUrl title=${view?.title}")
+                                                    }
+                                                    override fun onReceivedError(
+                                                        view: android.webkit.WebView?,
+                                                        request: android.webkit.WebResourceRequest?,
+                                                        error: android.webkit.WebResourceError?,
+                                                    ) {
+                                                        android.util.Log.w("SchlenWebView", "error ${error?.errorCode} ${error?.description} ${request?.url}")
+                                                    }
+                                                }
                                                 loadUrl(url)
                                             }
                                         },
-                                        update = { view -> if (view.url != url) view.loadUrl(url) },
                                         modifier = Modifier.fillMaxWidth().weight(1f),
                                     )
                                 }
@@ -911,6 +961,20 @@ private fun summarizeOverview(json: String): String {
         sb.append(" · 操作：${root.optInt("operations")} 个")
         sb.toString()
     }.getOrDefault(json)
+}
+
+
+private fun pluginRuntimeState(json: String, pluginId: String): org.json.JSONObject? {
+    if (json.isBlank()) return null
+    return runCatching {
+        val root = JSONObject(json)
+        val plugins = root.optJSONObject("plugins")?.optJSONArray("plugins") ?: return@runCatching null
+        for (i in 0 until plugins.length()) {
+            val item = plugins.getJSONObject(i)
+            if (item.optString("id") == pluginId) return@runCatching item
+        }
+        null
+    }.getOrNull()
 }
 
 private fun summarizeWindows(json: String): String {

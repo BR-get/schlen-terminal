@@ -227,6 +227,12 @@ class RuntimeConnection private constructor(private val context: Context) {
     fun openWindowsConsole(guestExecutable: String): OperationHandle? =
         runCatching { service?.openWindowsConsole(guestExecutable) }.getOrNull()
 
+    fun startPlugin(pluginId: String): OperationHandle? =
+        runCatching { service?.startPlugin(pluginId) }.getOrNull()
+
+    fun stopPlugin(pluginId: String): OperationHandle? =
+        runCatching { service?.stopPlugin(pluginId) }.getOrNull()
+
     fun deleteSnapshot(snapshotId: String): OperationHandle? =
         runCatching { service?.deleteSnapshot(snapshotId) }.getOrNull()
 
