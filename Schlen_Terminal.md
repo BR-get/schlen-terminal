@@ -341,7 +341,11 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - 插件服务启停与 WebView 验证（2026-12-17）：`PluginServiceManager` 已通过 `nativeLibraryDir/libproot.so` 在默认 PRoot 实例启动/停止 `wb_proxy.py --port 8788`，AIDL 增加 `startPlugin`/`stopPlugin`/`getPluginRuntimeStatus`；真机验证 `/health` 200、`/manage` 200 且 WebView 正常显示轻量无密码面板、`/dashboard` 404、停止后端口关闭并回到 stopped 喵。
 - 真实国内版登录与上游联调（2026-12-17）：`/manage` 新增无密码 OAuth 登录卡片（默认 `cn`），系统浏览器打开 `copilot.tencent.com` 授权页；真机完成登录后账号入库（`realm=cn`、`www.codebuddy.cn`、脱敏昵称 `181****7879`、refresh token 有效约 28 天）；登录端点 `/schlen/login/start`、`/schlen/login/poll`、`/schlen/login/cancel`、`/schlen/accounts` 仅插件模式开放喵。
 - 上游调用验证：插件模式单可用区域自动选择 `cn`，不带 `X-Realm` 调用 `/v1/chat/completions` 返回 `content=OK`（`deepseek-v4.1-flash`，约 1.7s，tokens 48）；日志确认 `prompt hook: rules=grok_to_assit_system` 已生效喵。
-- 未完成：多实例路由表强约束、`accounts/` 快照加密/脱敏、更多 cn 模型与工具调用测试、真实 PowerShell/引擎通过 wb-proxy 的端到端验证喵。
+- 多实例路由与脱敏快照：`wb_schlen_routes.py` 提供 HMAC 签名的 `X-Schlen-Instance`/`X-Schlen-Route-Sig` 路由表（缺省/伪造/未知身份回落受限 default 路由），并接入插件模式 realm 选择与 prompt hook 来源上下文；`wb_schlen_snapshot.py` 提供不可逆脱敏账号快照 ZIP（`mode=masked`、`secretsIncluded=false`），`/schlen/snapshot` 仅返回脱敏账号数据喵。
+- 引擎端到端：FreeHand 0.1.5 通过 `http://127.0.0.1:8788/v1` 返回 `ENGINE_OK`；OpenCode 2.5.1 `opencode run --standalone --model schlen-wb-proxy/deepseek-v4.1-flash` 返回 `ENGINE_OK`；Grok Build 1.0.45 当前未采用 `GROK_CONFIG_PATH` 覆盖，仍请求 xAI 登录，需后续适配配置路径喵。
+- 合规补充：FreeHand 构建源包 `freehand-main.zip` SHA256 已记录为 `e533766c822e279bd0e57641665950f751fbfb619104f919249abd31fe357138`；Alpine 逐包源码获取说明已补入 `THIRD_PARTY_NOTICES.md`喵。
+- QEMU 干净重编：在 20 核/40GB 远端起干净构建 `ninja -j10` 成功；clean-src 哈希 `c335ad5a...`（qemu-system）/`f81a7af8...`（qemu-img），同路径构建哈希 `f838e703...`/`a03127b1...`；未实现与旧 bundle 字节级一致，patchelf 打包脚本 `android/package-android-libs.sh` 与结果已归档到 `BR-get/qemu`，替换闭包真机验证待做喵。
+- 未完成：Grok Build 配置适配、多实例路由真机/多客户端联调、快照加密选项、更多 cn 模型与工具调用测试、真实 PowerShell/引擎全链路验证、QEMU 替换闭包真机验证喵。
 
 ### 10.4 其他遗留
 - QEMU：`BR-get/qemu` 已归档构建补丁/日志/脚本与 15 个 `.so` 的 SHA256；`patchelf` 精确命令序列未恢复，需在远程节点做干净重编与 SHA256 对比（禁止本地重编）喵。
