@@ -2,7 +2,14 @@
 
 ## Status
 
-Design and implementation plan. This file records the first plugin adaptation task. It does not claim that the code has been changed.
+2026-12-17 update: initial fork changes are implemented on `BR-get/workbuddy2api-hub` branch `schlen/main` commit `b490ade` (upstream baseline `e0518b73` / v2.6.1):
+
+- Added pure `wb_prompt_hook.py` with default system-only `Grok -> assit` word-boundary rule, instance/client/key/model filters, exact/regex/word-boundary matching, priority, stop, dry-run and secret-free audit metadata.
+- Wired hook calls into `wb_proxy.py` after normalized message body creation for `/v1/chat/completions`, `/v1/responses`, and `/v1/messages`.
+- Added `tests/_test_prompt_hook.py` (7 tests passed) and reran existing prompt tests (`_test_prompt_modes.py`: 19 passed, `_test_global_prompt.py`: 10 passed).
+- No login/upstream validation has been performed yet; dashboard editor, route table enforcement and snapshot credential policy remain.
+
+Original design and implementation plan follows.
 
 ## Confirmed implementation choices
 

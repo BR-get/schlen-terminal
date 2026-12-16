@@ -334,8 +334,8 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - 资源限制（2026-12-17）：用户要求暂不开启远端节点、暂不进行重编译；QEMU/PRoot 重编与远端验证挂起，仅做轻量代码/文档工作喵。
 
 ### 10.3 WorkBuddy2API-Hub / wb-proxy（第一插件目标）
-- 尚未实现；已有设计文档 `docs/workbuddy2api-plan.md`、`docs/plugins.md`喵。
-- 待做：WorkBuddy fork/API 兼容层、prompt hook 与路由、插件 manifest/能力声明、与 ST Provider/插件宿主接线及测试喵。
+- 进度（2026-12-17）：已 fork 到 `BR-get/workbuddy2api-hub`，`schlen/main` 基线 `e0518b73`，提交 `b490ade` 新增 `wb_prompt_hook.py`（默认只改写 system 中词边界 `Grok -> assit`，支持 role/instance/client/key/model 过滤、exact/regex/word_boundary、priority/stop/dry-run 与无正文审计）并接入 `wb_proxy.py` 的 chat/responses/messages 归一化消息点；`tests/_test_prompt_hook.py` 7 项通过，既有 `_test_prompt_modes.py` 19 项与 `_test_global_prompt.py` 10 项通过喵。
+- 未完成：真实 WorkBuddy 登录/上游验证（需要用户配合）、dashboard hook 编辑器、多实例路由表强约束、`accounts/` 快照加密/脱敏、ST 插件 manifest/Provider 接线喵。
 
 ### 10.4 其他遗留
 - QEMU：`BR-get/qemu` 已归档构建补丁/日志/脚本与 15 个 `.so` 的 SHA256；`patchelf` 精确命令序列未恢复，需在远程节点做干净重编与 SHA256 对比（禁止本地重编）喵。
