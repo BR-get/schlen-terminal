@@ -10,7 +10,8 @@
   - Prompt hook layer remains active for chat/responses/messages.
 - `schlen-agent` `plugin-api`/`plugin-host`: `PluginManifest` + `PluginRepository` scan bundled `assets/plugins/<id>/schlen-plugin.json` and installed `files/plugins/<id>/schlen-plugin.json`; capabilities, runtime and WebView management endpoint are manifest-driven.
 - ST app “插件” page lists discovered plugins and opens a generic Compose `AndroidView(WebView)` dialog for manifest-declared management URLs; wb-proxy manifest is shipped only as a descriptor asset, no wb-proxy logic is compiled into ST.
-- Resource note: per user request, remote node stays off and Gradle/native rebuild is paused; the new Kotlin/WebView changes are committed after Python tests but await build/device verification.
+- Runtime staging verified (2026-12-17, device 519dbac8): default PRoot instance `files/instances/default` provides Python 3.14.11 with ssl; wb-proxy plugin package (79 files: root `.py` modules, `wb_webgateway`, assets/catalog/pricing/usage/wrt, plugin manifest/panel/LICENSE; `accounts/` excluded) is staged to `files/plugins/wb-proxy/` and PRoot `/opt/schlen/plugins/wb-proxy/`; `python3 wb_proxy.py --help` inside PRoot succeeds.
+- Resource note: remote node stays off; lightweight ST Gradle build/install has been done for plugin manifest/authorization/Provider Registry verification; native rebuild remains paused.
 
 First plugin target remains `niyouqianma/workbuddy2api-hub`.
 
