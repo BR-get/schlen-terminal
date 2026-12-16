@@ -70,6 +70,10 @@ import top.schlen.terminal.ipc.RuntimeSnapshotMeta
 import top.schlen.terminal.terminal.TerminalSessionHost
 import top.schlen.terminal.shizuku.ShizukuBridge
 import top.schlen.terminal.pluginhost.PluginRepository
+import top.schlen.terminal.pluginhost.ProviderRegistryStore
+import top.schlen.terminal.pluginhost.PluginRuntimePlanner
+import top.schlen.terminal.pluginhost.PluginPermissionStore
+import top.schlen.terminal.plugin.PluginCapability
 import rikka.shizuku.Shizuku
 
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -609,29 +613,90 @@ private fun PageBody(
                     "插件" -> {
                         val pluginContext = LocalContext.current
                         var pluginRefresh by remember { mutableStateOf(0) }
+                        var permissionRefresh by remember { mutableStateOf(0) }
                         var pluginWebUrl by remember { mutableStateOf<String?>(null) }
                         val pluginRepo = remember { PluginRepository(pluginContext) }
+                        val permissionStore = remember { PluginPermissionStore(pluginContext) }
+                        val planner = remember { PluginRuntimePlanner(permissionStore) }
+                        val providerStore = remember { ProviderRegistryStore(pluginContext) }
                         val plugins = remember(pluginRefresh) { pluginRepo.scan() }
+                        val registeredProviders = remember(permissionRefresh, pluginRefresh) { providerStore.list() }
                         Text("插件由 schlen-plugin.json 描述，应用不内置插件逻辑", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            ActionChip("刷新插件目录") { pluginRefresh += 1 }
+                            ActionChip("刷新插件目录") { pluginRefresh += 1; permissionRefresh += 1 }
                         }
                         if (plugins.isEmpty()) {
                             Text("未发现插件 manifest。把插件包放到应用私有 files/plugins/<id>/ 或 assets/plugins/<id>/ 后刷新。", color = SchlenColors.TextMuted)
                         }
                         plugins.forEach { plugin ->
-                            val manifest = plugin.manifest
-                            Text("${manifest.name} ${manifest.version} · ${manifest.id}", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
-                            Text("来源：${plugin.source} · 类型：${manifest.kind} · 许可：${manifest.license}", color = SchlenColors.TextMuted)
-                            Text("能力：${manifest.capabilities.joinToString(", ") { it.name }}", color = SchlenColors.Text)
-                            if (manifest.description.isNotBlank()) Text(manifest.description, color = SchlenColors.TextMuted)
-                            manifest.runtime?.let { runtime ->
-                                Text("运行时：${runtime.type} · ${runtime.entry} · 端口 ${runtime.defaultPort ?: "?"}", color = SchlenColors.TextMuted)
+                            androidx.compose.runtime.key(plugin.manifest.id) {
+                                val manifest = plugin.manifest
+                                val plan = remember(permissionRefresh, pluginRefresh, plugin.rootPath) { planner.plan(plugin) }
+                                Text("${manifest.name} ${manifest.version} · ${manifest.id}", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
+                                Text("来源：${plugin.source} · 类型：${manifest.kind} · 许可：${manifest.license}", color = SchlenColors.TextMuted)
+                                if (manifest.description.isNotBlank()) Text(manifest.description, color = SchlenColors.TextMuted)
+                                manifest.runtime?.let { runtime ->
+                                    Text("运行时：${runtime.type} · ${runtime.entry} · 端口 ${runtime.defaultPort ?: "?"}", color = SchlenColors.TextMuted)
+                                }
+                                manifest.capabilities.forEach { capability ->
+                                    val granted = permissionStore.isGranted(manifest.id, capability)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("能力 ${capability.name}：${if (granted) "已授权" else "未授权"}", color = SchlenColors.Text, modifier = Modifier.weight(1f))
+                                        Switch(checked = granted, onCheckedChange = { value ->
+                                            permissionStore.setGranted(manifest.id, capability, value)
+                                            if (!value) permissionStore.setEnabled(manifest.id, false)
+                                            providerStore.registerFrom(plugin, permissionStore)
+                                            permissionRefresh += 1
+                                        })
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("启用插件：${if (permissionStore.isEnabled(manifest.id)) "已启用" else "未启用"}", color = SchlenColors.Text, modifier = Modifier.weight(1f))
+                                    Switch(
+                                        checked = permissionStore.isEnabled(manifest.id),
+                                        enabled = plan.runnable,
+                                        onCheckedChange = { value ->
+                                            permissionStore.setEnabled(manifest.id, value)
+                                            providerStore.registerFrom(plugin, permissionStore)
+                                            permissionRefresh += 1
+                                        },
+                                    )
+                                }
+                                Text(
+                                    if (plan.runnable) "生命周期：就绪${if (permissionStore.isEnabled(manifest.id)) " · 已启用" else ""}" else "生命周期：${plan.reason ?: "未就绪"}",
+                                    color = SchlenColors.TextMuted,
+                                )
+                                plan.command?.let { Text("启动命令：$it", color = SchlenColors.TextMuted, style = MaterialTheme.typography.bodySmall) }
+                                plan.healthUrl?.let { Text("健康检查：$it", color = SchlenColors.TextMuted) }
+                                manifest.provider?.let { provider ->
+                                    val registered = registeredProviders.firstOrNull { it.providerId == provider.id }
+                                    val resolvedBase = provider.baseUrl.replace("\${PORT}", (plan.port ?: manifest.runtime?.defaultPort ?: 8788).toString())
+                                    Text("Provider：${provider.displayName} · ${provider.id}", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
+                                    Text("baseUrl=$resolvedBase · env=${provider.envVar} · model=${provider.defaultModel}", color = SchlenColors.TextMuted)
+                                    if (registered != null) {
+                                        Text("Registry 已注册：${registered.baseUrl} · health=${registered.health}", color = SchlenColors.Text)
+                                        ActionChip("配置 ${provider.displayName} 到当前实例") { onConfigureProvider("all", provider.id) }
+                                        BasicTextField(
+                                            value = providerKeyInput,
+                                            onValueChange = onProviderKeyChange,
+                                            singleLine = true,
+                                            visualTransformation = PasswordVisualTransformation(),
+                                            textStyle = TextStyle(color = SchlenColors.Text, fontSize = 14.sp),
+                                            modifier = Modifier.fillMaxWidth().background(SchlenColors.PanelSoft).padding(10.dp),
+                                        )
+                                        ActionChip("保存 ${provider.displayName} Key") { onSaveCredential(provider.id) }
+                                    } else if (manifest.capabilities.contains(PluginCapability.PROVIDER_REGISTRY)) {
+                                        Text("授权 PROVIDER_REGISTRY 并启用插件后自动注册到 Provider Registry", color = SchlenColors.TextMuted)
+                                    }
+                                }
+                                val managementUrl = plan.managementUrl
+                                if (managementUrl != null) {
+                                    ActionChip("打开 WebView 管理（需插件服务运行）") { pluginWebUrl = managementUrl }
+                                }
                             }
-                            val managementUrl = pluginRepo.managementUrl(plugin)
-                            if (managementUrl != null) {
-                                ActionChip("打开 WebView 管理") { pluginWebUrl = managementUrl }
-                            }
+                        }
+                        if (registeredProviders.isNotEmpty()) {
+                            Text("已注册 Provider：${registeredProviders.joinToString { "${it.providerId}@${it.baseUrl}" }}", color = SchlenColors.Secondary, style = MaterialTheme.typography.bodySmall)
                         }
                         pluginWebUrl?.let { url ->
                             androidx.compose.ui.window.Dialog(onDismissRequest = { pluginWebUrl = null }) {
