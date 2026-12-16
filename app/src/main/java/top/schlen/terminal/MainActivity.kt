@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -80,7 +81,6 @@ import rikka.shizuku.Shizuku
 class MainActivity : ComponentActivity() {
     private var leftSidebar by mutableStateOf(true)
     private var rightPanel by mutableStateOf(false)
-    private var commandInput by mutableStateOf("")
     private var overviewText by mutableStateOf("{}")
     private var actionText by mutableStateOf("")
     private var pendingOperationId by mutableStateOf("")
@@ -105,7 +105,11 @@ class MainActivity : ComponentActivity() {
         ShizukuBridge.addRequestPermissionResultListener(shizukuPermissionListener)
         ShizukuUiState.restore(applicationContext)
         val runtime = RuntimeConnection.get(this)
-        val terminalHost = TerminalSessionHost(this) { bytes -> runtime.sendPtyInput(bytes) }
+        val terminalHost = TerminalSessionHost(
+            this,
+            onRuntimeInput = { bytes -> runtime.sendPtyInput(bytes) },
+            onResize = { columns, rows -> runtime.resizePty(columns, rows) },
+        )
         runtime.addOutputListener { batch -> terminalHost.feed(batch.bytes) }
         runtime.bind()
         terminalHost.resize(132, 40)
@@ -133,18 +137,10 @@ class MainActivity : ComponentActivity() {
                     theme = theme,
                     leftSidebar = leftSidebar,
                     rightPanel = rightPanel,
-                    commandInput = commandInput,
                     overviewText = overviewText,
                     actionText = actionText,
                     providerKeyInput = providerKeyInput,
                     onProviderKeyChange = { providerKeyInput = it },
-                    onCommandInput = { commandInput = it },
-                    onSendCommand = {
-                        if (commandInput.isNotEmpty()) {
-                            terminalHost.session.sendText(commandInput + "\n")
-                            commandInput = ""
-                        }
-                    },
                     onToggleLeft = { leftSidebar = !leftSidebar },
                     onToggleRight = { rightPanel = !rightPanel },
                     onRefresh = { runtime.refresh(); overviewText = runtime.fetchOverview() },
@@ -367,13 +363,10 @@ private fun SchlenApp(
     theme: TerminalThemeSettings,
     leftSidebar: Boolean,
     rightPanel: Boolean,
-    commandInput: String,
     overviewText: String,
     actionText: String,
     providerKeyInput: String,
     onProviderKeyChange: (String) -> Unit,
-    onCommandInput: (String) -> Unit,
-    onSendCommand: () -> Unit,
     onToggleLeft: () -> Unit,
     onToggleRight: () -> Unit,
     onRefresh: () -> Unit,
@@ -403,7 +396,7 @@ private fun SchlenApp(
     onOpenWindowsConsole: (String) -> Unit,
 ) {
     var selected by remember { mutableStateOf(pages[1]) }
-    Box(Modifier.fillMaxSize().background(SchlenColors.Night)) {
+    Box(Modifier.fillMaxSize().background(SchlenColors.Night).imePadding()) {
         Row(Modifier.fillMaxSize()) {
             if (leftSidebar) {
                 Sidebar(
@@ -436,19 +429,20 @@ private fun SchlenApp(
                     Text("◨", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onToggleRight).padding(8.dp))
                 }
                 RuntimeStatus(connectionState, snapshot, onRefresh)
-                PageBody(
-                    selected, connectionState, snapshot, terminalHost, theme,
-                    overviewText, actionText, providerKeyInput, onProviderKeyChange,
-                    onRefresh, onStartQemu, onStopSession,
-                    onInstallPackage, onApplyProjection, onProvisionSsh,
-                    onCreateInstance, onCreateSnapshot, onRestoreLatestSnapshot, onMigrateSession,
-                    onInstallPackageToQemu, onStartLatestInstance, onStartDefaultInstance,
-                    onSaveCredential, onConfigureProvider, onLaunchEngine, onCreateSession, onDeleteLatestSnapshot,
-                    onCreateQemuInstance, onRequestStoragePermission,
-                    onEnsureAssetGroup, onRefreshAssetManifest, onClearAssetCache,
-                    onPrepareWindowsRuntime, onOpenWindowsConsole,
-                )
-                CommandBar(commandInput, onCommandInput, onSendCommand)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    PageBody(
+                        selected, connectionState, snapshot, terminalHost, theme,
+                        overviewText, actionText, providerKeyInput, onProviderKeyChange,
+                        onRefresh, onStartQemu, onStopSession,
+                        onInstallPackage, onApplyProjection, onProvisionSsh,
+                        onCreateInstance, onCreateSnapshot, onRestoreLatestSnapshot, onMigrateSession,
+                        onInstallPackageToQemu, onStartLatestInstance, onStartDefaultInstance,
+                        onSaveCredential, onConfigureProvider, onLaunchEngine, onCreateSession, onDeleteLatestSnapshot,
+                        onCreateQemuInstance, onRequestStoragePermission,
+                        onEnsureAssetGroup, onRefreshAssetManifest, onClearAssetCache,
+                        onPrepareWindowsRuntime, onOpenWindowsConsole,
+                    )
+                }
             }
         }
         if (rightPanel) {
@@ -565,7 +559,8 @@ private fun PageBody(
             val terminalState = rememberTerminalState()
             Column(
                 Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .padding(top = 8.dp)
                     .background(Color(theme.background))
                     .border(1.dp, SchlenColors.Line),
@@ -802,6 +797,9 @@ private fun PageBody(
                             ActionChip("启动 Freehand (DeepSeek)") { onLaunchEngine("freehand", "deepseek") }
                             ActionChip("启动 OpenCode") { onLaunchEngine("opencode", "deepseek") }
                             ActionChip("启动 GrokBuild") { onLaunchEngine("grok-build", "deepseek") }
+                            ActionChip("启动 Freehand (wb-proxy)") { onLaunchEngine("freehand", "wb-proxy") }
+                            ActionChip("启动 OpenCode (wb-proxy)") { onLaunchEngine("opencode", "wb-proxy") }
+                            ActionChip("启动 GrokBuild (wb-proxy)") { onLaunchEngine("grok-build", "wb-proxy") }
                         }
                         Text("QEMU 安装经 9p 控制通道执行；引擎启动发送到当前 PRoot 终端或 QEMU 串口自动登录 shell。", color = SchlenColors.TextMuted)
                         Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
@@ -886,23 +884,6 @@ private fun PageBody(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CommandBar(text: String, onTextChange: (String) -> Unit, onSend: () -> Unit) {
-    val scroll = rememberScrollState()
-    Box(Modifier.fillMaxWidth().padding(top = 8.dp).background(SchlenColors.Panel).border(1.dp, SchlenColors.Line).padding(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("> ", color = SchlenColors.Secondary)
-            androidx.compose.foundation.text.BasicTextField(
-                value = text,
-                onValueChange = onTextChange,
-                modifier = Modifier.weight(1f).horizontalScroll(scroll),
-                singleLine = true,
-            ) { CommandOverlay(text, TerminalThemeStore.current) }
-            Text("运行", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onSend).padding(8.dp))
         }
     }
 }

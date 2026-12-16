@@ -114,7 +114,7 @@ Design skeleton using verified upstream configuration facts.
 
 ## Provider mapping & storage permission (device verified)
 
-- `EngineProviderConfig`: FreeHand CLI flags, OpenCode `OPENCODE_CONFIG` overlay JSON, GrokBuild `GROK_CONFIG_PATH` overlay TOML; all verified in PRoot rootfs without overwriting user config.
+- `EngineProviderConfig`: FreeHand CLI flags, OpenCode `OPENCODE_CONFIG` overlay JSON, GrokBuild `GROK_HOME=/root/.grok` + `/root/.grok/config.toml` (full config; `GROK_CONFIG_PATH` is only a whitelisted overlay and ignores `[model.*]`); verified in PRoot rootfs without overwriting unrelated user config.
 - `MANAGE_EXTERNAL_STORAGE` manifest permission + UI settings entry; after grant, QEMU guest successfully read `/mnt/sdcard` over 9p.
 - Version bumped to `0.2.0` (versionCode 2); debug APK ~361.7 MB.
 
