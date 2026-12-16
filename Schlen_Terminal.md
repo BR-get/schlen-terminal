@@ -328,9 +328,10 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - 待补：ST 终端内交互 CMD（当前仅独立 App 可用）；PowerShell 资产组与真机验证喵。
 
 ### 10.2 Shizuku（重要执行通道，高优先级）
-- 现状：`schlen-agent/shizuku-bridge` 为骨架；Shizuku 总开关默认关闭，尚未接入真实 Shizuku SDK、授权流程与执行策略喵。
-- 价值：可通过 Shizuku 的 shell/root 权限或 UserService 执行命令/启动服务，作为绕过 ST `untrusted_app` W^X 与 MIUI 跨应用启动限制的执行通道；需验证并实现真实绑定、权限申请、能力白名单与审计日志喵。
-- 下一步：接入真实 Shizuku 依赖与 `Shizuku.pingBinder()`/权限请求；实现受控命令执行与 Windows Runtime 启动桥接；保留总开关默认关闭喵。
+- 现状（2026-12-17 更新）：已接入真实 Shizuku SDK `dev.rikka.shizuku:api/provider:13.1.5`，补齐 `ShizukuProvider` 声明与包可见性；快捷面板开关持久化（默认关闭），支持状态刷新、权限监听、`Shizuku.pingBinder()`/`checkSelfPermission()` 与受控 `runShell`喵。
+- 真机 `519dbac8` 验证：Shizuku 服务以 shell uid 2000 运行；授权后显示 `已授权 · uid=2000 · API 13`；通过 Shizuku 执行 `id; getprop ro.product.model; getprop ro.build.version.release` 返回 `uid=2000(shell) context=u:r:shell:s0`、`25053RT47C`、`17`，退出码 0喵。
+- 下一步：将 Shizuku 受控 `runShell` 接入运行时/插件能力白名单，并验证用 Shizuku 执行 `run-as com.winlator` / 启动 Windows Runtime 的可行性；所有高权限操作保持显式开关与审计日志喵。
+- 资源限制（2026-12-17）：用户要求暂不开启远端节点、暂不进行重编译；QEMU/PRoot 重编与远端验证挂起，仅做轻量代码/文档工作喵。
 
 ### 10.3 WorkBuddy2API-Hub / wb-proxy（第一插件目标）
 - 尚未实现；已有设计文档 `docs/workbuddy2api-plan.md`、`docs/plugins.md`喵。

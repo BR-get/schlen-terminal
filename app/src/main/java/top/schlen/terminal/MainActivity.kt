@@ -49,6 +49,7 @@ import org.json.JSONObject
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import android.content.Intent
@@ -67,6 +68,8 @@ import com.google.vtfx.compose.TerminalStyle
 import com.google.vtfx.core.CursorShape
 import top.schlen.terminal.ipc.RuntimeSnapshotMeta
 import top.schlen.terminal.terminal.TerminalSessionHost
+import top.schlen.terminal.shizuku.ShizukuBridge
+import rikka.shizuku.Shizuku
 
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 class MainActivity : ComponentActivity() {
@@ -77,6 +80,14 @@ class MainActivity : ComponentActivity() {
     private var actionText by mutableStateOf("")
     private var pendingOperationId by mutableStateOf("")
     private var providerKeyInput by mutableStateOf("")
+    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        ShizukuUiState.onPermissionResult(applicationContext, requestCode, grantResult)
+    }
+
+    override fun onDestroy() {
+        ShizukuBridge.removeRequestPermissionResultListener(shizukuPermissionListener)
+        super.onDestroy()
+    }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean = when (keyCode) {
         KeyEvent.KEYCODE_VOLUME_UP -> { leftSidebar = !leftSidebar; true }
@@ -86,6 +97,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ShizukuBridge.addRequestPermissionResultListener(shizukuPermissionListener)
+        ShizukuUiState.restore(applicationContext)
         val runtime = RuntimeConnection.get(this)
         val terminalHost = TerminalSessionHost(this) { bytes -> runtime.sendPtyInput(bytes) }
         runtime.addOutputListener { batch -> terminalHost.feed(batch.bytes) }
@@ -844,9 +857,16 @@ private fun QuickPanel(
         Text("快捷命令", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleMedium)
         Text("启动 QEMU Alpine", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onStartQemu).background(SchlenColors.PanelSoft).padding(10.dp).fillMaxWidth())
         Text("停止当前会话", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = onStopSession).background(SchlenColors.PanelSoft).padding(10.dp).fillMaxWidth())
+        val shizukuContext = LocalContext.current
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Shizuku 桥接：${if (ShizukuUiState.enabled) "开" else "关"}", color = SchlenColors.Text, modifier = Modifier.weight(1f))
-            Switch(checked = ShizukuUiState.enabled, onCheckedChange = { ShizukuUiState.setBridgeEnabled(it) })
+            Switch(checked = ShizukuUiState.enabled, onCheckedChange = { ShizukuUiState.setBridgeEnabled(shizukuContext, it) })
+        }
+        Text(ShizukuUiState.statusText, color = SchlenColors.TextMuted)
+        Text("刷新 Shizuku 状态", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = { ShizukuUiState.refresh(shizukuContext) }).background(SchlenColors.PanelSoft).padding(8.dp).fillMaxWidth())
+        Text("测试 Shizuku Shell（id）", color = SchlenColors.Secondary, modifier = Modifier.selectable(true, role = Role.Button, onClick = { ShizukuUiState.runShellTest(shizukuContext) }).background(SchlenColors.PanelSoft).padding(8.dp).fillMaxWidth())
+        if (ShizukuUiState.testOutput.isNotBlank()) {
+            Text(ShizukuUiState.testOutput, color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
         }
         listOf("pwd\n", "ls -la\n", "uname -a\n", "clear\n", "exit\n").forEach { cmd ->
             Text(cmd.trim(), color = SchlenColors.Text, modifier = Modifier.selectable(true, role = Role.Button, onClick = { terminalHost.session.sendText(cmd) }).background(SchlenColors.PanelSoft).padding(8.dp).fillMaxWidth())
