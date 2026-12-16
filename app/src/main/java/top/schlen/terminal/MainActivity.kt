@@ -69,6 +69,7 @@ import com.google.vtfx.core.CursorShape
 import top.schlen.terminal.ipc.RuntimeSnapshotMeta
 import top.schlen.terminal.terminal.TerminalSessionHost
 import top.schlen.terminal.shizuku.ShizukuBridge
+import top.schlen.terminal.pluginhost.PluginRepository
 import rikka.shizuku.Shizuku
 
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -604,6 +605,59 @@ private fun PageBody(
                             ActionChip("授予 /sdcard 访问权限（QEMU 9p）", onRequestStoragePermission)
                         }
                         Text(summarizeOverview(overviewText), color = SchlenColors.Text, style = MaterialTheme.typography.bodySmall)
+                    }
+                    "插件" -> {
+                        val pluginContext = LocalContext.current
+                        var pluginRefresh by remember { mutableStateOf(0) }
+                        var pluginWebUrl by remember { mutableStateOf<String?>(null) }
+                        val pluginRepo = remember { PluginRepository(pluginContext) }
+                        val plugins = remember(pluginRefresh) { pluginRepo.scan() }
+                        Text("插件由 schlen-plugin.json 描述，应用不内置插件逻辑", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ActionChip("刷新插件目录") { pluginRefresh += 1 }
+                        }
+                        if (plugins.isEmpty()) {
+                            Text("未发现插件 manifest。把插件包放到应用私有 files/plugins/<id>/ 或 assets/plugins/<id>/ 后刷新。", color = SchlenColors.TextMuted)
+                        }
+                        plugins.forEach { plugin ->
+                            val manifest = plugin.manifest
+                            Text("${manifest.name} ${manifest.version} · ${manifest.id}", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)
+                            Text("来源：${plugin.source} · 类型：${manifest.kind} · 许可：${manifest.license}", color = SchlenColors.TextMuted)
+                            Text("能力：${manifest.capabilities.joinToString(", ") { it.name }}", color = SchlenColors.Text)
+                            if (manifest.description.isNotBlank()) Text(manifest.description, color = SchlenColors.TextMuted)
+                            manifest.runtime?.let { runtime ->
+                                Text("运行时：${runtime.type} · ${runtime.entry} · 端口 ${runtime.defaultPort ?: "?"}", color = SchlenColors.TextMuted)
+                            }
+                            val managementUrl = pluginRepo.managementUrl(plugin)
+                            if (managementUrl != null) {
+                                ActionChip("打开 WebView 管理") { pluginWebUrl = managementUrl }
+                            }
+                        }
+                        pluginWebUrl?.let { url ->
+                            androidx.compose.ui.window.Dialog(onDismissRequest = { pluginWebUrl = null }) {
+                                Column(
+                                    Modifier.fillMaxWidth().height(620.dp).background(SchlenColors.Panel).padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(url, color = SchlenColors.Text, modifier = Modifier.weight(1f))
+                                        ActionChip("关闭") { pluginWebUrl = null }
+                                    }
+                                    androidx.compose.ui.viewinterop.AndroidView(
+                                        factory = { ctx ->
+                                            android.webkit.WebView(ctx).apply {
+                                                settings.javaScriptEnabled = true
+                                                settings.domStorageEnabled = true
+                                                webViewClient = android.webkit.WebViewClient()
+                                                loadUrl(url)
+                                            }
+                                        },
+                                        update = { view -> if (view.url != url) view.loadUrl(url) },
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
+                                    )
+                                }
+                            }
+                        }
                     }
                     "引擎" -> {
                         Text("共享 Agent 包安装（PRoot /opt/schlen/packages）", color = SchlenColors.Secondary, style = MaterialTheme.typography.titleSmall)

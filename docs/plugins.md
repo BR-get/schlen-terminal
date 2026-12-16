@@ -2,7 +2,17 @@
 
 ## Status
 
-Design skeleton. First plugin target is `niyouqianma/workbuddy2api-hub`.
+2026-12-17 update: plugin manifest model and discovery are implemented; wb-proxy now runs as a self-describing plugin rather than app-hardcoded logic:
+
+- `BR-get/workbuddy2api-hub` `schlen/main` `f55c653`: added `schlen-plugin.json`, `wb_schlen_plugin.py`, `wb_schlen_panel.html`.
+  - `SCHLEN_PLUGIN_MODE=1` serves a password-free lightweight WebView page at `/manage`; upstream large dashboard, panel-password gate, backup/settings/external management APIs return 404.
+  - Allowed routes in plugin mode: `/v1/*`, `/mcp`, `/health`, `/healthz`, `/realm`, `/models`, OAuth callbacks, `/schlen/status`, `/manage`/`/`.
+  - Prompt hook layer remains active for chat/responses/messages.
+- `schlen-agent` `plugin-api`/`plugin-host`: `PluginManifest` + `PluginRepository` scan bundled `assets/plugins/<id>/schlen-plugin.json` and installed `files/plugins/<id>/schlen-plugin.json`; capabilities, runtime and WebView management endpoint are manifest-driven.
+- ST app “插件” page lists discovered plugins and opens a generic Compose `AndroidView(WebView)` dialog for manifest-declared management URLs; wb-proxy manifest is shipped only as a descriptor asset, no wb-proxy logic is compiled into ST.
+- Resource note: per user request, remote node stays off and Gradle/native rebuild is paused; the new Kotlin/WebView changes are committed after Python tests but await build/device verification.
+
+First plugin target remains `niyouqianma/workbuddy2api-hub`.
 
 ## First plugin target
 

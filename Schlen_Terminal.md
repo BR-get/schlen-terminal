@@ -335,7 +335,9 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 
 ### 10.3 WorkBuddy2API-Hub / wb-proxy（第一插件目标）
 - 进度（2026-12-17）：已 fork 到 `BR-get/workbuddy2api-hub`，`schlen/main` 基线 `e0518b73`，提交 `b490ade` 新增 `wb_prompt_hook.py`（默认只改写 system 中词边界 `Grok -> assit`，支持 role/instance/client/key/model 过滤、exact/regex/word_boundary、priority/stop/dry-run 与无正文审计）并接入 `wb_proxy.py` 的 chat/responses/messages 归一化消息点；`tests/_test_prompt_hook.py` 7 项通过，既有 `_test_prompt_modes.py` 19 项与 `_test_global_prompt.py` 10 项通过喵。
-- 未完成：真实 WorkBuddy 登录/上游验证（需要用户配合）、dashboard hook 编辑器、多实例路由表强约束、`accounts/` 快照加密/脱敏、ST 插件 manifest/Provider 接线喵。
+- 插件化（2026-12-17）：`f55c653` 新增 `schlen-plugin.json`、`wb_schlen_plugin.py`、`wb_schlen_panel.html`；`SCHLEN_PLUGIN_MODE=1` 时禁用上游大管理面板/密码门禁/备份与外部管理 API（404），`/manage` 提供无密码轻量 WebView 管理页，仅保留推理 `/v1/*`、`/mcp`、健康检查、OAuth 回调等必要路径；`tests/_test_schlen_plugin.py` 4 项通过喵。
+- ST 侧（待资源允许后编译验证）：`plugin-api` 新增 `PluginManifest`/`InstalledPlugin`；`plugin-host` 新增 `PluginRepository` 扫描 `assets/plugins/<id>/schlen-plugin.json` 与 `files/plugins/<id>/schlen-plugin.json`；ST「插件」页由 manifest 驱动列表并通过通用 `AndroidView(WebView)` 打开管理 URL；wb-proxy 只以 descriptor asset 形式存在，应用内不包含 wb-proxy 逻辑喵。
+- 未完成：真实 WorkBuddy 登录/上游验证（需要用户配合）、多实例路由表强约束、`accounts/` 快照加密/脱敏、WebView 管理页与插件服务启停的真机验证喵。
 
 ### 10.4 其他遗留
 - QEMU：`BR-get/qemu` 已归档构建补丁/日志/脚本与 15 个 `.so` 的 SHA256；`patchelf` 精确命令序列未恢复，需在远程节点做干净重编与 SHA256 对比（禁止本地重编）喵。
