@@ -764,6 +764,23 @@ private fun PageBody(
                                                     ) {
                                                         android.util.Log.w("SchlenWebView", "error ${error?.errorCode} ${error?.description} ${request?.url}")
                                                     }
+
+                                                    override fun shouldOverrideUrlLoading(
+                                                        view: android.webkit.WebView?,
+                                                        request: android.webkit.WebResourceRequest?,
+                                                    ): Boolean {
+                                                        val target = request?.url?.toString() ?: return false
+                                                        if (target.startsWith("http://127.0.0.1:8788")) return false
+                                                        runCatching {
+                                                            view?.context?.startActivity(
+                                                                Intent(Intent.ACTION_VIEW, Uri.parse(target))
+                                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                            )
+                                                        }.onFailure {
+                                                            android.util.Log.w("SchlenWebView", "external browser open failed: ${it.message}")
+                                                        }
+                                                        return true
+                                                    }
                                                 }
                                                 loadUrl(url)
                                             }

@@ -339,7 +339,9 @@ Schlen Terminal 是一个独立的非 Root Android App，目标是把 Android �
 - ST 侧（待资源允许后编译验证）：`plugin-api` 新增 `PluginManifest`/`InstalledPlugin`；`plugin-host` 新增 `PluginRepository` 扫描 `assets/plugins/<id>/schlen-plugin.json` 与 `files/plugins/<id>/schlen-plugin.json`；ST「插件」页由 manifest 驱动列表并通过通用 `AndroidView(WebView)` 打开管理 URL；wb-proxy 只以 descriptor asset 形式存在，应用内不包含 wb-proxy 逻辑喵。
 - 真机验证（2026-12-17，ST 轻量构建安装）：插件页读取已安装 wb-proxy manifest；逐项授权 `NETWORK`/`PROVIDER_REGISTRY`/`INSTANCE_NETWORK` 后生命周期显示“就绪 · 已启用”，生成启动命令 `env SCHLEN_PLUGIN_MODE=1 … PORT=8788 python3 wb_proxy.py --port 8788`；Provider Registry 自动注册 `wb-proxy@http://127.0.0.1:8788/v1` 并显示 `WorkBuddy Gateway`/`WB_PROXY_API_KEY`/`deepseek-v4.1-flash`；WebView 管理弹窗可打开 `/manage`（待插件服务实际启动后加载页面）；Shizuku 开关持久化重启后仍为开启喵。
 - 插件服务启停与 WebView 验证（2026-12-17）：`PluginServiceManager` 已通过 `nativeLibraryDir/libproot.so` 在默认 PRoot 实例启动/停止 `wb_proxy.py --port 8788`，AIDL 增加 `startPlugin`/`stopPlugin`/`getPluginRuntimeStatus`；真机验证 `/health` 200、`/manage` 200 且 WebView 正常显示轻量无密码面板、`/dashboard` 404、停止后端口关闭并回到 stopped 喵。
-- 未完成：真实 WorkBuddy 登录/上游验证（需要用户配合）、多实例路由表强约束、`accounts/` 快照加密/脱敏、WebView 中完整账号登录流程验证喵。
+- 真实国内版登录与上游联调（2026-12-17）：`/manage` 新增无密码 OAuth 登录卡片（默认 `cn`），系统浏览器打开 `copilot.tencent.com` 授权页；真机完成登录后账号入库（`realm=cn`、`www.codebuddy.cn`、脱敏昵称 `181****7879`、refresh token 有效约 28 天）；登录端点 `/schlen/login/start`、`/schlen/login/poll`、`/schlen/login/cancel`、`/schlen/accounts` 仅插件模式开放喵。
+- 上游调用验证：插件模式单可用区域自动选择 `cn`，不带 `X-Realm` 调用 `/v1/chat/completions` 返回 `content=OK`（`deepseek-v4.1-flash`，约 1.7s，tokens 48）；日志确认 `prompt hook: rules=grok_to_assit_system` 已生效喵。
+- 未完成：多实例路由表强约束、`accounts/` 快照加密/脱敏、更多 cn 模型与工具调用测试、真实 PowerShell/引擎通过 wb-proxy 的端到端验证喵。
 
 ### 10.4 其他遗留
 - QEMU：`BR-get/qemu` 已归档构建补丁/日志/脚本与 15 个 `.so` 的 SHA256；`patchelf` 精确命令序列未恢复，需在远程节点做干净重编与 SHA256 对比（禁止本地重编）喵。
